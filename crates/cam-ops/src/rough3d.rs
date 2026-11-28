@@ -75,11 +75,49 @@ pub(crate) fn generate(cut: &CutParams, p: &Rough3DParams, tool: &Tool, contours
     // tyle z naddatku; bez tego płaskorzeźba (odcienie szarości co setne milimetra)
     // daje na warstwie tysiące maleńkich wysp
     let island_tol = (0.25 * a).min(0.1);
+    // tylko resztki: większe narzędzie, po którym zbieramy
+    let rest_r = match (p.rest_tool, &m.ref_tool) {
+        (None, _) => None,
+        (Some(_), Some(t)) => {
+            if t.diameter <= tool.diameter {
+                res.warnings.push(tr!("Resztki: narzędzie odniesienia powinno być większe niż to (Ø{} ≤ Ø{})", t.diameter, tool.diameter));
+            }
+            Some(t.radius())
+        }
+        (Some(_), None) => {
+            res.warnings.push(tr!("Resztki: nie ma narzędzia odniesienia w bibliotece").into());
+            return;
+        }
+    };
+    let mut rest_found = false;
+    // poza półfabrykatem jest powietrze: większy frez mógł tam stanąć (bez wybranych krzywych)
+    let air: Vec<bool> = (0..grid.z.len())
+        .map(|k| {
+            let c = grid.min + cam_geom::Vec2::new((k % grid.nx) as f64 * grid.cell + grid.cell * 0.5, (k / grid.nx) as f64 * grid.cell + grid.cell * 0.5);
+            closed.is_empty() && !m.stock.contains_point(c)
+        })
+        .collect();
     for z in levels(cut, bottom, a, &grid, tool) {
         let limit = (z - a + island_tol + 1e-4) as f32;
-        let region: Vec<Contour> = grid.outline_where_tol(|k, _| inside[k] && !(grown.z[k] > limit), tol);
-        if region.is_empty() {
+        let free: Vec<bool> = (0..grid.z.len()).map(|k| inside[k] && !(grown.z[k] > limit)).collect();
+        if !free.iter().any(|f| *f) {
             // niżej model zajmuje jeszcze więcej — koniec
+            empty += 1;
+            break;
+        }
+        let region: Vec<Contour> = match rest_r {
+            None => grid.outline_where_tol(|k, _| free[k], tol),
+            Some(big) => {
+                let target = rest_mask(&grid, &free, &air, big, tool.radius());
+                if !target.iter().any(|t| *t) {
+                    prev = z;
+                    continue;
+                }
+                rest_found = true;
+                grid.outline_where_tol(|k, _| target[k], tol)
+            }
+        };
+        if region.is_empty() {
             empty += 1;
             break;
         }
@@ -89,9 +127,36 @@ pub(crate) fn generate(cut: &CutParams, p: &Rough3DParams, tool: &Tool, contours
         res.toolpath = lr.toolpath;
         prev = z;
     }
-    if empty > 0 && res.toolpath.moves.is_empty() {
+    if rest_r.is_some() && !rest_found {
+        res.warnings.push(tr!("Resztki: większe narzędzie dosięgło wszędzie — nie ma czego wybierać").into());
+    } else if empty > 0 && res.toolpath.moves.is_empty() {
         res.warnings.push(tr!("Nie ma czego wybierać: model zajmuje cały obszar obróbki").into());
     }
+}
+
+/// Obszar dla mniejszego freza na jednej warstwie: to, czego większy (promień
+/// `big`) nie wybrał — wolny obszar minus jego „otwarcie” kołem o promieniu
+/// `big` — bez cienkich pasków po zaokrągleniach siatki, poszerzone o promień
+/// małego freza (żeby zebrał resztki do końca), w granicach wolnego obszaru.
+fn rest_mask(grid: &ModelHeights, free: &[bool], air: &[bool], big: f64, small: f64) -> Vec<bool> {
+    let c = grid.cell;
+    let within = |d2: &[f32], r: f64| -> Vec<bool> { d2.iter().map(|&v| (v as f64) <= (r / c).powi(2)).collect() };
+    let not_free: Vec<bool> = free.iter().zip(air).map(|(&f, &a)| !f && !a).collect();
+    // gdzie zmieści się środek dużego freza, i co on wtedy wybierze
+    let to_wall = grid.distance_sq(&not_free);
+    let centers: Vec<bool> = (0..free.len()).map(|k| (free[k] || air[k]) && (to_wall[k] as f64) >= (big / c).powi(2)).collect();
+    let cleared = within(&grid.distance_sq(&centers), big);
+    let rest: Vec<bool> = (0..free.len()).map(|k| free[k] && !air[k] && !cleared[k]).collect();
+    // bez pasków węższych niż ok. 2 oczka (zaokrąglenia siatki wzdłuż ścian)
+    let thin = 2.0 * c;
+    let inner = {
+        let to_out = grid.distance_sq(&rest.iter().map(|r| !r).collect::<Vec<_>>());
+        to_out.iter().map(|&d| (d as f64) > (thin / c).powi(2)).collect::<Vec<_>>()
+    };
+    let opened = within(&grid.distance_sq(&inner), thin);
+    let rest: Vec<bool> = rest.iter().zip(&opened).map(|(&r, &o)| r && o).collect();
+    let target = within(&grid.distance_sq(&rest), small + 2.0 * c);
+    target.iter().zip(free).map(|(&t, &f)| t && f).collect()
 }
 
 /// Poziomy Z: równe kroki od góry do dna i dodatkowo tuż nad płaskimi powierzchniami
@@ -262,6 +327,52 @@ mod tests {
         // a prawdziwa półka (kostka) dalej dostaje swój poziom
         let shelf = super::levels(&rough_op(0.5).cut, -10.0, 0.5, &stepped(), &Tool { diameter: 6.0, ..Default::default() });
         assert!(shelf.iter().any(|z| (z + 4.5).abs() < 1e-6), "{shelf:?}");
+    }
+
+    #[test]
+    fn rest_roughing_only_where_the_bigger_tool_did_not_fit() {
+        // płyta 40 × 20 do Z −2 z rowkiem szerokości 4 mm (x 18–22) do Z −6, i
+        // szerokie zagłębienie (x 2–14) do Z −6 — duży frez Ø10 mieści się tylko w nim
+        let quad = |x0: f32, y0: f32, x1: f32, y1: f32, z: f32| {
+            [[[x0, y0, z], [x1, y0, z], [x1, y1, z]], [[x0, y0, z], [x1, y1, z], [x0, y1, z]]]
+        };
+        let mut t = Vec::new();
+        t.extend(quad(0.0, 0.0, 2.0, 20.0, -2.0));
+        t.extend(quad(2.0, 0.0, 14.0, 20.0, -6.0));
+        t.extend(quad(14.0, 0.0, 18.0, 20.0, -2.0));
+        t.extend(quad(18.0, 0.0, 22.0, 20.0, -6.0));
+        t.extend(quad(22.0, 0.0, 40.0, 20.0, -2.0));
+        let h = ModelHeights::from_triangles(&t, 0.1).unwrap();
+        let stock = Aabb2 { min: Vec2::new(0.0, 0.0), max: Vec2::new(40.0, 20.0) };
+        let small = Tool { diameter: 3.0, ..Default::default() };
+        let op = |rest| Operation {
+            name: "r".into(),
+            side: Side::A,
+            enabled: true,
+            kind: OpKind::Rough3D(Rough3DParams { allowance: 0.0, rest_tool: rest, ..Default::default() }),
+            tool_id: 1,
+            cut: CutParams { top_z: 0.0, depth: 6.0, step_down: 2.0, ..Default::default() },
+            contours: vec![],
+        };
+        let big = Tool { id: 7, diameter: 10.0, ..Default::default() };
+        let m = ModelInput { heights: &h, stock, ref_tool: Some(big) };
+        let res = generate_with_model(&op(Some(7)), &small, &[], Some(&m));
+        assert!(res.warnings.is_empty(), "{:?}", res.warnings);
+        let deep: Vec<_> = feed_points(&res.toolpath).into_iter().filter(|(_, z)| *z < -2.5).collect();
+        assert!(!deep.is_empty(), "w rowku");
+        for (p, z) in &deep {
+            assert!(p.x > 17.0 && p.x < 23.0, "poza rowkiem na Z {z}: {p:?}");
+        }
+        // zwykła zgrubna tym samym frezem wchodzi też w szerokie zagłębienie
+        let all = generate_with_model(&op(None), &small, &[], Some(&m));
+        assert!(feed_points(&all.toolpath).iter().any(|(p, z)| *z < -2.5 && p.x < 14.0));
+        // większy frez mieści się wszędzie — nie ma czego wybierać
+        let fits = ModelInput { heights: &h, stock, ref_tool: Some(Tool { id: 7, diameter: 3.5, ..Default::default() }) };
+        let none = generate_with_model(&op(Some(7)), &small, &[], Some(&fits));
+        assert!(none.warnings.iter().any(|w| w.contains("dosięgło")), "{:?}", none.warnings);
+        // bez narzędzia odniesienia
+        let no_ref = ModelInput { heights: &h, stock, ref_tool: None };
+        assert!(!generate_with_model(&op(Some(7)), &small, &[], Some(&no_ref)).warnings.is_empty());
     }
 
     #[test]

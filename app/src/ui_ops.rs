@@ -747,6 +747,40 @@ fn op_editor(ui: &mut egui::Ui, doc: &mut Document, i: usize, lib: &ToolLibrary,
             changed |= direction_ui(ui, &mut p.direction);
             changed |= entry_ui(ui, &mut p.entry);
             changed |= num(ui, tr!("Naddatek na modelu"), &mut p.allowance, 0.0..=20.0, 0.05, " mm");
+            // ponowna zgrubna mniejszym frezem: tylko tam, gdzie większy się nie zmieścił
+            let d = lib.get(op.tool_id).map_or(6.0, |t| t.diameter);
+            ui_kit::label(ui, tr!("Tylko resztki"));
+            ui.horizontal(|ui| {
+                let mut on = p.rest_tool.is_some();
+                if ui
+                    .checkbox(&mut on, "")
+                    .on_hover_text(tr!("Ponowna zgrubna mniejszym frezem — tylko tam, gdzie większy się nie zmieścił (wąskie miejsca między elementami)"))
+                    .changed()
+                {
+                    p.rest_tool = on
+                        .then(|| {
+                            lib.tools
+                                .iter()
+                                .filter(|t| t.id != op.tool_id && t.diameter > d)
+                                .min_by(|a, b| a.diameter.partial_cmp(&b.diameter).unwrap())
+                                .or_else(|| lib.tools.iter().find(|t| t.id != op.tool_id))
+                                .map(|t| t.id)
+                        })
+                        .flatten();
+                    changed = true;
+                }
+                if let Some(id) = p.rest_tool {
+                    let name = lib.get(id).map_or_else(|| tr!("— brak —").to_string(), |t| format!("T{} Ø{}", t.number, t.diameter));
+                    let own = op.tool_id;
+                    egui::ComboBox::from_id_salt("rough_rest_tool").selected_text(tr!("po {}", name)).show_ui(ui, |ui| {
+                        if let Some(t) = tool_menu(ui, lib, Some(id), |t| t.id != own) {
+                            p.rest_tool = Some(t);
+                            changed = true;
+                        }
+                    });
+                }
+            });
+            ui.end_row();
             ui.label("");
             ui.label(
                 RichText::new(tr!("Warstwy co krok w Z i tuż nad płaskimi miejscami modelu. Bez krzywych: cały półfabrykat; z krzywymi: tylko wewnątrz nich."))

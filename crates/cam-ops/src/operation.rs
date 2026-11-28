@@ -248,11 +248,21 @@ pub struct Rough3DParams {
     pub entry: Entry,
     /// Naddatek zostawiany na modelu (w bok i w dół) [mm].
     pub allowance: f64,
+    /// Tylko resztki: większe narzędzie (id w bibliotece), po którym ta zgrubna
+    /// wybiera tylko to, czego ono nie dosięgnęło (wąskie miejsca między elementami).
+    pub rest_tool: Option<u32>,
 }
 
 impl Default for Rough3DParams {
     fn default() -> Self {
-        Self { strategy: PocketStrategy::Offset, stepover: 0.4, direction: Direction::Climb, entry: Entry::Ramp { angle: 3.0 }, allowance: 0.5 }
+        Self {
+            strategy: PocketStrategy::Offset,
+            stepover: 0.4,
+            direction: Direction::Climb,
+            entry: Entry::Ramp { angle: 3.0 },
+            allowance: 0.5,
+            rest_tool: None,
+        }
     }
 }
 

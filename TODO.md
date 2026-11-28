@@ -34,8 +34,6 @@ drewnie (jedna paczka = jedno wydanie):
 
 - [ ] Ołówkowa (pencil): jedno przejście małym frezem wzdłuż wklęsłych
       narożników i dolin.
-- [ ] Ponowna zgrubna mniejszym frezem — tylko to, czego nie dosięgnął duży
-      (wąskie kieszenie między elementami).
 - [ ] Zgrubna HSM 3D: stałe obciążenie frezu w każdej warstwie (szybciej i
       bezpieczniej w twardym drewnie).
 

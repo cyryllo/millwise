@@ -21,6 +21,10 @@ Version numbers:
   are too short for that depth and the shank would rub the material (long,
   thin cutters such as tapered ball cutters). The warning says how long a
   stretch of the toolpath is affected and how deep.
+- **Rest roughing**: 3D roughing has a „Rest only” option with a bigger
+  tool to follow. On every level it then clears only what the bigger cutter
+  could not reach — narrow places between features — with a small overlap
+  so nothing is left at the joint.
 
 ## 0.8.1 (2026-11-18)
 

@@ -632,6 +632,7 @@ impl Document {
                             stock: sb,
                             ref_tool: match &op.kind {
                                 cam_ops::OpKind::Finish3D(p) => p.rest_tool.and_then(|id| lib.get(id)).cloned(),
+                                cam_ops::OpKind::Rough3D(p) => p.rest_tool.and_then(|id| lib.get(id)).cloned(),
                                 _ => None,
                             },
                         };

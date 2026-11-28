@@ -318,6 +318,31 @@ impl ModelHeights {
         ModelHeights { min: self.min, cell: self.cell, nx: self.nx, ny: self.ny, z: out, z_min: self.z_min, z_max: self.z_max }
     }
 
+    /// Kwadrat odległości (w oczkach) każdego oczka do najbliższego oczka z `seed`
+    /// (dokładna transformata odległości Felzenszwalba–Huttenlochera).
+    pub fn distance_sq(&self, seed: &[bool]) -> Vec<f32> {
+        let (nx, ny) = (self.nx, self.ny);
+        const INF: f64 = 1e20;
+        let mut g: Vec<f64> = seed.iter().map(|&s| if s { 0.0 } else { INF }).collect();
+        let mut f = Vec::new();
+        let mut out = Vec::new();
+        for i in 0..nx {
+            f.clear();
+            f.extend((0..ny).map(|j| g[j * nx + i]));
+            dt1(&f, &mut out);
+            for j in 0..ny {
+                g[j * nx + i] = out[j];
+            }
+        }
+        for j in 0..ny {
+            f.clear();
+            f.extend_from_slice(&g[j * nx..(j + 1) * nx]);
+            dt1(&f, &mut out);
+            g[j * nx..(j + 1) * nx].copy_from_slice(&out);
+        }
+        g.into_iter().map(|v| v as f32).collect()
+    }
+
     /// Mapa o oczku `f` razy większym: w każdym oczku najwyższy punkt z bloku f × f.
     pub fn max_pooled(&self, f: usize) -> ModelHeights {
         if f <= 1 {
@@ -725,6 +750,45 @@ fn dp(pts: &[Vec2], tol: f64) -> Vec<Vec2> {
         }
     }
     pts.iter().zip(keep).filter(|(_, k)| *k).map(|(p, _)| *p).collect()
+}
+
+/// Jednowymiarowa transformata odległości: d[q] = min_p (q − p)² + f[p].
+fn dt1(f: &[f64], d: &mut Vec<f64>) {
+    let n = f.len();
+    d.clear();
+    d.resize(n, 0.0);
+    if n == 0 {
+        return;
+    }
+    let mut v = vec![0usize; n];
+    let mut z = vec![0f64; n + 1];
+    let mut k = 0usize;
+    z[0] = f64::NEG_INFINITY;
+    z[1] = f64::INFINITY;
+    for q in 1..n {
+        let mut s;
+        loop {
+            let p = v[k];
+            s = ((f[q] + (q * q) as f64) - (f[p] + (p * p) as f64)) / (2.0 * q as f64 - 2.0 * p as f64);
+            if s <= z[k] {
+                k -= 1;
+            } else {
+                break;
+            }
+        }
+        k += 1;
+        v[k] = q;
+        z[k] = s;
+        z[k + 1] = f64::INFINITY;
+    }
+    k = 0;
+    for (q, out) in d.iter_mut().enumerate() {
+        while z[k + 1] < q as f64 {
+            k += 1;
+        }
+        let p = v[k];
+        *out = (q as f64 - p as f64).powi(2) + f[p];
+    }
 }
 
 #[cfg(test)]
