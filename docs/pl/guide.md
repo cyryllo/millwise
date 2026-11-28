@@ -224,6 +224,11 @@ pierwszą operację strony A. W każdej operacji wybierz **stronę płyty**:
 operacje strony B są odbijane i trafiają do osobnego pliku G-code. Po
 odwróceniu płyty na kołki ustaw Z0 na nowej górze.
 
+Na stronie B mogą być też operacje 3D: obrabiają spód modelu, widziany od
+dołu tak, jak leży na odwróconej płycie — dla detali kształtowanych z obu
+stron. Półfabrykat powinien mieć grubość modelu (albo większą), żeby model
+sięgał góry i spodu płyty.
+
 <h2 id="obrobka3d">7. Obróbka 3D</h2>
 
 ### Model

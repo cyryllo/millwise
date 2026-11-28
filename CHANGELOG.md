@@ -43,6 +43,10 @@ Version numbers:
   model — where the cutter touches two surfaces at once — typically with a
   small ball cutter after finishing with a bigger one. Convex edges and the
   outer edge of the model are left alone.
+- **3D machining on side B**: in two-sided projects 3D operations can now
+  be put on side B. They machine the bottom of the model as it lies on the
+  flipped board, so parts can be shaped from both sides; the 3D model tab
+  and the simulation of side B show the model turned over.
 
 ## 0.8.1 (2026-11-18)
 

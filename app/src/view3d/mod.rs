@@ -401,7 +401,16 @@ fn build_scene(doc: &Document, opts: &SceneOpts) -> (SceneData, Vec3, f32) {
         } else {
             ([0.42, 0.62, 0.92, 0.45], &mut s.transparent)
         };
-        for t in m.placed() {
+        // strona B w symulacji: model odwrócony razem z płytą
+        let flipped;
+        let tris: &[[[f32; 3]; 3]] = match (&doc.stock.two_sided, opts.side) {
+            (Some(t), Some(cam_ops::Side::B)) => {
+                flipped = m.flipped(&|x, y| t.mirror_xy(x, y), doc.stock.thickness);
+                &flipped
+            }
+            _ => m.placed(),
+        };
+        for t in tris {
             let p = t.map(|v| Vec3::new(v[0], v[1], v[2]));
             let n = (p[1] - p[0]).cross(p[2] - p[0]).normalize_or_zero();
             for v in p {
@@ -481,6 +490,10 @@ fn build_scene(doc: &Document, opts: &SceneOpts) -> (SceneData, Vec3, f32) {
     for (i, (op, cache)) in doc.ops.iter().zip(&doc.op_cache).enumerate() {
         let Some(cache) = cache else { continue };
         if !op.enabled || (!opts.paths && !opts.rapids) || opts.side.is_some_and(|s| s != op.side) || opts.only_op.is_some_and(|o| o != i) {
+            continue;
+        }
+        // zakładka modelu: ścieżki 3D strony B są w układzie odwróconej płyty — widać je w symulacji strony B
+        if opts.side.is_none() && op.side == cam_ops::Side::B && doc.stock.two_sided.is_some() && cam_ops::needs_model(&op.kind) {
             continue;
         }
         // strona B w symulacji: ścieżka w układzie odwróconej płyty (tak jak w G-code)

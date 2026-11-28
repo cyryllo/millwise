@@ -52,6 +52,8 @@ pub struct Model3D {
     undercut: f64,
     /// Mapa wysokości ustawionego modelu (liczona przy pierwszym użyciu).
     heights: Arc<OnceLock<Option<Arc<ModelHeights>>>>,
+    /// Strona B: mapa wysokości modelu po odwróceniu płyty (klucz położenia osi i grubości).
+    heights_b: Arc<std::sync::Mutex<Option<(u64, Option<Arc<ModelHeights>>)>>>,
 }
 
 impl PartialEq for Model3D {
@@ -105,6 +107,7 @@ impl Model3D {
             size: [0.0; 3],
             undercut: 0.0,
             heights: Arc::default(),
+            heights_b: Arc::default(),
         };
         m.refresh();
         m
@@ -189,6 +192,7 @@ impl Model3D {
         self.undercut = undercut_area(&tris);
         self.placed = Arc::new(tris);
         self.heights = Arc::default();
+        self.heights_b = Arc::default();
     }
 
     /// Mapa wysokości z góry (oczko zależne od rozmiaru: 0,05–0,5 mm).
@@ -203,6 +207,36 @@ impl Model3D {
 
     pub fn placed(&self) -> &[[[f32; 3]; 3]] {
         &self.placed
+    }
+
+    /// Strona B: trójkąty po odwróceniu płyty — odbicie w XY względem osi odwracania
+    /// (`mirror`) i Z → −grubość − z. Dwa odbicia to obrót: orientacja trójkątów zostaje.
+    pub fn flipped(&self, mirror: &dyn Fn(f32, f32) -> (f32, f32), thickness: f64) -> Vec<[[f32; 3]; 3]> {
+        let t = thickness as f32;
+        self.placed
+            .iter()
+            .map(|tri| {
+                tri.map(|p| {
+                    let (x, y) = mirror(p[0], p[1]);
+                    [x, y, -t - p[2]]
+                })
+            })
+            .collect()
+    }
+
+    /// Strona B: mapa wysokości modelu widzianego z góry po odwróceniu płyty (spód
+    /// modelu do góry); `key` — położenie osi i grubość (przeliczenie po zmianie).
+    pub fn heights_flipped(&self, key: u64, mirror: &dyn Fn(f32, f32) -> (f32, f32), thickness: f64) -> Option<Arc<ModelHeights>> {
+        let mut slot = self.heights_b.lock().unwrap();
+        if let Some((k, h)) = slot.as_ref() {
+            if *k == key {
+                return h.clone();
+            }
+        }
+        let cell = (self.size[0].max(self.size[1]) / 2000.0).clamp(0.05, 0.5);
+        let h = ModelHeights::from_triangles(&self.flipped(mirror, thickness), cell).map(Arc::new);
+        *slot = Some((key, h.clone()));
+        h
     }
 
     /// Wymiary po ustawieniu [mm].
@@ -578,6 +612,24 @@ mod tests {
         assert_eq!((back.pos, back.size()), (m.pos, m.size()));
         assert_eq!(back.shape.unwrap().params, m.shape.unwrap().params);
         assert_eq!(back.mesh.tris, m.mesh.tris);
+    }
+
+    #[test]
+    fn side_b_sees_the_bottom_of_the_model() {
+        // „T”: półka 30 × 10 (Z 10–15) na słupku 10 × 10 (Z 0–10) — od spodu: słupek i
+        // spód półki 10 mm wyżej po odwróceniu
+        let mut t = cuboid([10.0, 0.0, 0.0], [20.0, 10.0, 10.0]);
+        t.extend(cuboid([0.0, 0.0, 10.0], [30.0, 10.0, 15.0]));
+        let m = Model3D::new("t".into(), Mesh { tris: t }, 1.0);
+        // płyta 15 mm (jak model), oś odwracania pionowa w x = 15 (środek)
+        let mirror = |x: f32, y: f32| (30.0 - x, y);
+        let h = m.heights_flipped(1, &mirror, 15.0).unwrap();
+        let post = h.height_at(cam_geom::Vec2::new(15.0, 5.0)).unwrap();
+        let shelf = h.height_at(cam_geom::Vec2::new(4.0, 5.0)).unwrap();
+        assert!(post.abs() < 0.05, "słupek na górze odwróconej płyty: {post}");
+        assert!((shelf + 10.0).abs() < 0.05, "spód półki 10 mm niżej: {shelf}");
+        // z pamięci przy tym samym kluczu
+        assert!(Arc::ptr_eq(&h, &m.heights_flipped(1, &mirror, 15.0).unwrap()));
     }
 
     #[test]

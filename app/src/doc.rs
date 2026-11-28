@@ -161,6 +161,23 @@ impl TwoSided {
         }
     }
 
+    /// Odbicie punktu w XY (dla siatki modelu).
+    pub fn mirror_xy(&self, x: f32, y: f32) -> (f32, f32) {
+        match self.axis {
+            FlipAxis::Y => (2.0 * self.pos as f32 - x, y),
+            FlipAxis::X => (x, 2.0 * self.pos as f32 - y),
+        }
+    }
+
+    /// Klucz położenia osi (z grubością płyty) — do przeliczenia mapy strony B.
+    pub fn key(&self, thickness: f64) -> u64 {
+        let a = match self.axis {
+            FlipAxis::Y => 1u64,
+            FlipAxis::X => 2,
+        };
+        a ^ self.pos.to_bits().rotate_left(7) ^ thickness.to_bits().rotate_left(29)
+    }
+
     pub fn mirror_point(&self, p: P3) -> P3 {
         match self.axis {
             FlipAxis::Y => P3 { x: 2.0 * self.pos - p.x, ..p },
@@ -605,6 +622,13 @@ impl Document {
         let mut jobs3d = std::mem::take(&mut self.jobs3d);
         let background = self.background3d;
         let heights = self.stock.model.as_ref().and_then(|m| m.heights());
+        // strona B: model po odwróceniu płyty (spód do góry)
+        let heights_b = match (&self.stock.model, &self.stock.two_sided) {
+            (Some(m), Some(t)) if self.ops.iter().any(|o| o.side == cam_ops::Side::B && cam_ops::needs_model(&o.kind)) => {
+                m.heights_flipped(t.key(self.stock.thickness), &|x, y| t.mirror_xy(x, y), self.stock.thickness)
+            }
+            _ => None,
+        };
         let stock_box = self.stock_box();
         self.op_cache = self
             .ops
@@ -615,7 +639,20 @@ impl Document {
                     op.contours.iter().filter_map(|&i| self.contours.get(i)).map(|c| c.contour.clone()).collect();
                 let is3d = cam_ops::needs_model(&op.kind);
                 // strona B: geometria odbita względem osi odwracania (G-code dla odwróconej płyty)
-                let flip = self.stock.two_sided.as_ref().filter(|_| op.side == cam_ops::Side::B && !is3d);
+                let flip = self.stock.two_sided.as_ref().filter(|_| op.side == cam_ops::Side::B);
+                // obróbka 3D strony B: mapa odwróconego modelu
+                let heights = if flip.is_some() && is3d { &heights_b } else { &heights };
+                // półfabrykat strony B — odbity (oś nie musi iść przez środek)
+                let stock_box = match (flip, stock_box) {
+                    (Some(t), Some(sb)) => {
+                        let (a, b) = (t.mirror_point(P3::from_xy(sb.min, 0.0)), t.mirror_point(P3::from_xy(sb.max, 0.0)));
+                        let mut m = Aabb2::EMPTY;
+                        m.add_point(a.xy());
+                        m.add_point(b.xy());
+                        Some(m)
+                    }
+                    _ => stock_box,
+                };
                 if let Some(t) = flip {
                     geom.iter_mut().for_each(|c| t.mirror(c));
                 }
@@ -658,9 +695,6 @@ impl Document {
                     }
                     (true, _, _) => cam_ops::generate_with_model(op, tool, &geom, None),
                 };
-                if is3d && op.side == cam_ops::Side::B {
-                    result.warnings.push(tr!("Operacje 3D są tylko na stronie A").into());
-                }
                 if op.side == cam_ops::Side::B && self.stock.two_sided.is_none() {
                     result.warnings.push(tr!("Strona B bez włączonej obróbki dwustronnej — liczona jak strona A").into());
                 }
@@ -1371,6 +1405,72 @@ mod two_sided_tests {
 #[cfg(test)]
 mod model_tests {
     use super::*;
+
+    /// Prostopadłościan od `lo` do `hi` (trójkąty na zewnątrz).
+    fn cuboid(lo: [f32; 3], hi: [f32; 3]) -> Vec<[[f32; 3]; 3]> {
+        let p = |i: usize| [if i & 1 != 0 { hi[0] } else { lo[0] }, if i & 2 != 0 { hi[1] } else { lo[1] }, if i & 4 != 0 { hi[2] } else { lo[2] }];
+        let quads = [[0, 2, 3, 1], [4, 5, 7, 6], [0, 1, 5, 4], [2, 6, 7, 3], [0, 4, 6, 2], [1, 3, 7, 5]];
+        quads.iter().flat_map(|q| [[p(q[0]), p(q[1]), p(q[2])], [p(q[0]), p(q[2]), p(q[3])]]).collect()
+    }
+
+    #[test]
+    fn three_d_on_side_b_machines_the_bottom_of_the_model() {
+        // „T”: półka 30 × 10 (Z 10–15) na słupku 10 × 10 (Z 0–10), słupek przy x 10–20
+        let mut t = cuboid([10.0, 0.0, 0.0], [20.0, 10.0, 10.0]);
+        t.extend(cuboid([0.0, 0.0, 10.0], [30.0, 10.0, 15.0]));
+        let mut d = Document::default();
+        d.finish_load();
+        d.background3d = false;
+        d.set_model(crate::model3d::Model3D::new("t.stl".into(), cam_io::Mesh { tris: t }, 1.0));
+        d.place_at_origin();
+        let sb = d.stock_box().unwrap();
+        let fp = d.stock.model.as_ref().unwrap().footprint();
+        d.stock.two_sided = Some(TwoSided { axis: FlipAxis::Y, pos: sb.center().x, ..Default::default() });
+        let lib = ToolLibrary::with_defaults();
+        let ball = lib.tools.iter().find(|t| matches!(t.kind, cam_ops::ToolKind::BallEnd)).unwrap().clone();
+        let mut cut = cam_ops::CutParams { depth: 14.0, ..Default::default() };
+        cut.apply_tool(&ball, cam_ops::DEFAULT_MATERIAL);
+        d.add_op(Operation {
+            side: cam_ops::Side::B,
+            name: "w".into(),
+            enabled: true,
+            kind: cam_ops::OpKind::Finish3D(cam_ops::Finish3DParams { stepover: 0.2, ..Default::default() }),
+            tool_id: ball.id,
+            cut,
+            contours: vec![],
+        });
+        d.regenerate(&lib, None);
+        let c = d.op_cache[0].as_ref().unwrap();
+        assert!(c.result.warnings.is_empty(), "{:?}", c.result.warnings);
+        assert!(c.result.toolpath.moves.len() > 50);
+        // G-code (układ odwróconej płyty): nad słupkiem (środek modelu, odbity) góra, nad
+        // spodem półki (lewy koniec modelu po odbiciu = prawy) ok. 10 mm niżej
+        let mirror = |x: f64| 2.0 * sb.center().x - x;
+        // punkty co 0,1 mm wzdłuż ruchów roboczych (na płaskim przejście to jeden długi odcinek)
+        let pl = c.result.toolpath.polyline(0.01);
+        let mut pts = Vec::new();
+        for w in pl.windows(2) {
+            let ((a, _), (b, rapid)) = (w[0], w[1]);
+            if rapid {
+                continue;
+            }
+            let n = (a.distance(b) / 0.1).ceil().max(1.0) as usize;
+            for k in 0..=n {
+                let t = k as f64 / n as f64;
+                pts.push(P3::new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t));
+            }
+        }
+        let z_near = |x: f64| {
+            pts.iter()
+                .filter(|p| (p.x - x).abs() < 0.5 && (p.y - (fp.min.y + 5.0)).abs() < 1.0)
+                .map(|p| p.z)
+                .fold(f64::NEG_INFINITY, f64::max)
+        };
+        let post = z_near(mirror(fp.min.x + 15.0));
+        let shelf = z_near(mirror(fp.min.x + 3.0));
+        assert!(post > -0.5, "nad słupkiem: {post}");
+        assert!(shelf < -9.0 && shelf > -11.0, "nad spodem półki: {shelf}");
+    }
 
     #[test]
     fn model_sets_the_stock_and_moves_with_the_zero() {

@@ -19,21 +19,14 @@ weszło do programu, jest w [CHANGELOG.md](CHANGELOG.md) i w historii gita.
 ## 2. STL i obróbka 3D
 
 Jest: model STL w półfabrykacie (zakładka „Model 3D”), krzywe z modelu,
-zgrubna warstwami Z, wykańczająca równoległa, warstwicowa, łączona,
-spiralna i promieniowa (z zakresem nachylenia), resztki, grawer po powierzchni
-modelu, wycięcie
-po sylwetce, frezy kulowe stożkowe, płaskorzeźba ze zdjęcia, kształt 3D z
+zgrubna warstwami Z (też HSM i resztki po większym narzędziu), wykańczająca
+równoległa, warstwicowa, łączona, spiralna, promieniowa (z zakresem
+nachylenia), o stałym grzbiecie i ołówkowa, grawer po powierzchni modelu,
+ostrzeżenie o ocieraniu chwytu, obróbka 3D na stronie B, wycięcie po
+sylwetce, frezy kulowe stożkowe, płaskorzeźba ze zdjęcia, kształt 3D z
 krzywych 2D, symulacja na GPU i „Ścieżki”. W projekcie jest zawsze jeden model
 3D (decyzja: tak najprościej); kilka elementów — tylko w 2D. Szczegóły w
 [ROADMAP.md](ROADMAP.md).
-
-Dalej w paczkach, w kolejności od największego pożytku przy frezowaniu w
-drewnie (jedna paczka = jedno wydanie):
-
-**Paczka 7 — Dwie strony i najwyższa jakość**
-
-- [ ] Obróbka 3D na stronie B (odwrócona płyta) — detale obrabiane z dwóch
-      stron.
 
 ## 3. Pomysły na dalej
 

@@ -224,6 +224,11 @@ spoilboard, as the first operation of side A. In each operation choose the
 **board side**: operations of side B are mirrored and go to their own G-code
 file. After flipping the board onto the dowels, set Z0 on the new top.
 
+3D operations can be on side B too: they machine the bottom of the model,
+seen from below as it lies on the flipped board — for parts shaped on both
+sides. The stock should be as thick as the model (or thicker), so that the
+model touches the top and the bottom of the board.
+
 <h2 id="ops3d">7. 3D machining</h2>
 
 ### The model
