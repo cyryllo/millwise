@@ -193,7 +193,7 @@ pokazuje liczbę ruchów i szacowany czas.
 |---|---|
 | **Profil** | **Zewnętrzny**, **wewnętrzny** albo **po linii**. Współbieżny albo przeciwbieżny, wejście pionowe, po **rampie** albo **po łuku** (zejście w odpadzie, bez śladu), **naddatek**, **przejście wykańczające** (ostatnie przejście na pełnej głębokości zbiera resztę, z własnym posuwem), **mostki** (liczba, szerokość, wysokość). |
 | **Narożniki** | Kliknij profil wewnętrzny albo kieszeń: frez dojeżdża do każdego rogu (dog-bone), więc kwadratowy element wchodzi do końca. |
-| **Kieszeń** | **Offsetowa**, **zygzak** albo **adaptacyjna** (HSM: mały, równy krok i zaokrąglone pętle, łagodne dla frezu). Krzywe w środku stają się wyspami. Naddatek ścian i przejście wykańczające. |
+| **Kieszeń** | **Offsetowa**, **zygzak** albo **adaptacyjna** (HSM: stałe opasanie freza — frez zbiera zawsze mniej więcej tyle, ile wynosi odstęp przejść: spirala na otwartym, pętle trochoidalne przy ścianach i w wąskich miejscach, nigdy pełną szerokością; wejście helisą). Krzywe w środku stają się wyspami. Naddatek ścian i przejście wykańczające. |
 | **Wiercenie** | **Pojedyncze**, **z wycofaniem** (co zadaną głębokość) albo **frezowanie otworu** (po helisie, dla otworów większych niż narzędzie). |
 | **Grawer** | **Po ścieżce**, **z lewej** albo **z prawej** strony linii. |
 | **V-carving** | Głębokość wynika z szerokości kształtu; ustawiona głębokość to limit. Potrzebny frez V albo grawerski. |

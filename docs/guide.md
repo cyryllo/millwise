@@ -193,7 +193,7 @@ it. The panel shows the number of moves and the estimated time.
 |---|---|
 | **Profile** | **Outside**, **inside** or **on line**. Climb or conventional, entry straight, by **ramp** or by **arc lead-in** (enters in the waste, leaves no mark), **stock to leave**, **finishing pass** (the last pass at full depth takes the rest off, at its own feed), **tabs** (number, width, height). |
 | **Corners** | Click an inside profile or a pocket: the cutter reaches into each corner (dog-bone), so a square part fits in. |
-| **Pocket** | **Offset**, **zigzag** or **adaptive** (HSM: small, even step-over and rounded loops, kind to the tool). Curves inside become islands. Wall stock to leave and a finishing pass. |
+| **Pocket** | **Offset**, **zigzag** or **adaptive** (HSM: constant cutter engagement — the cutter always takes about the step-over of material: a spiral in open areas, trochoidal loops along walls and in narrow places, never full width; starts with a helix). Curves inside become islands. Wall stock to leave and a finishing pass. |
 | **Drilling** | **Single**, **peck** (retract every set depth) or **hole milling** (a helix, for holes larger than the tool). |
 | **Engraving** | **On the path**, **on the left** or **on the right** of the line. |
 | **V-carving** | The depth follows the width of the shape; the depth set above is the limit. Needs a V or an engraving cutter. |

@@ -45,7 +45,7 @@ description: "Millwise to darmowy program CAM do 3-osiowych frezarek CNC. Z rysu
     <h3>Obróbka 2D z rysunków DXF</h3>
     <ul>
       <li><strong>Profil</strong> zewnętrzny, wewnętrzny albo po linii — z mostkami, wejściem po rampie albo łuku, naddatkiem i przejściem wykańczającym z własnym posuwem.</li>
-      <li><strong>Kieszeń</strong> offsetowa, zygzak albo adaptacyjna (HSM: mały, równy krok i zaokrąglone pętle) — z wyspami i przejściem wykańczającym.</li>
+      <li><strong>Kieszeń</strong> offsetowa, zygzak albo adaptacyjna (HSM: stałe opasanie freza — spirala na otwartym, pętle trochoidalne w wąskich miejscach, nigdy pełną szerokością) — z wyspami i przejściem wykańczającym.</li>
       <li><strong>Wiercenie</strong> pojedyncze, z wycofaniem albo frezowanie otworu po helisie; <strong>grawer</strong> po ścieżce, z lewej lub z prawej; <strong>V-carving</strong> z głębokością zależną od szerokości kształtu.</li>
       <li><strong>Uszka w narożnikach (dog-bone)</strong>, żeby kwadratowe elementy wchodziły do końca, i <strong>napisy</strong> dowolną czcionką zamieniane na krzywe.</li>
       <li>Kolejność operacji zmienia się przeciąganiem; jednym kliknięciem operacje tym samym frezem trafiają obok siebie.</li>

@@ -9,6 +9,7 @@ pub mod toolpath;
 mod drill;
 mod engrave;
 mod finish3d;
+mod hsm;
 mod pocket;
 mod profile;
 mod rough3d;

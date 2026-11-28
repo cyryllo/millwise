@@ -45,7 +45,7 @@ description: "Millwise is free CAM software for 3-axis CNC routers and mills. Fr
     <h3>2D machining from DXF drawings</h3>
     <ul>
       <li><strong>Profile</strong> outside, inside or on the line, with tabs, a ramp or arc lead-in, stock to leave and a finishing pass with its own feed.</li>
-      <li><strong>Pocket</strong> offset, zigzag or adaptive (HSM: small even step-over, rounded loops), with islands and a finishing pass.</li>
+      <li><strong>Pocket</strong> offset, zigzag or adaptive (HSM: constant cutter engagement — a spiral in open areas, trochoidal loops in narrow places, never full width), with islands and a finishing pass.</li>
       <li><strong>Drilling</strong> single, peck or helical hole milling; <strong>engraving</strong> on, left or right of the line; <strong>V-carving</strong> with the depth following the width of the shape.</li>
       <li><strong>Corners (dog-bones)</strong> so square parts fit, <strong>text</strong> from any font turned into curves.</li>
       <li>Drag operations to change the order; one click puts operations with the same tool together.</li>

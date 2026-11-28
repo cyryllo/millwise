@@ -46,8 +46,6 @@ pub(crate) fn generate(cut: &CutParams, p: &PocketParams, tool: &Tool, contours:
     let stepover = p.stepover.clamp(0.05, 1.0) * tool.diameter;
     let finish = p.finish.filter(|a| *a > 1e-6);
     let adaptive = p.strategy == PocketStrategy::Adaptive;
-    // HSM: pętle „otwarte” promieniem freza — narożniki zaokrąglone co najmniej o r
-    let rho = tool.radius();
     let to_loops = |sh: &Shape<f64>| -> Vec<Contour> {
         sh.ccw_plines
             .iter()
@@ -58,24 +56,46 @@ pub(crate) fn generate(cut: &CutParams, p: &PocketParams, tool: &Tool, contours:
     };
     let d0 = tool.radius() + p.stock_to_leave + finish.unwrap_or(0.0);
     let walls_exact = to_loops(&shape.parallel_offset(d0, &opts));
+    if adaptive {
+        // stałe opasanie freza (crate::hsm), na końcu każdej warstwy przejście po ścianach
+        let polys: Vec<Vec<Vec2>> = closed.iter().map(|c| c.flatten(0.01)).collect();
+        let Some(plan) = crate::hsm::plan(&polys, p, tool, p.stock_to_leave + finish.unwrap_or(0.0)) else {
+            res.warnings.push(tr!("Narzędzie Ø{} nie mieści się w kieszeni", tool.diameter));
+            return;
+        };
+        let boundary: Vec<Vec<Vec2>> = walls_exact.iter().map(|c| c.flatten(0.01)).collect();
+        let mut prev = cut.top_z;
+        for z in z_levels(cut.top_z, cut.bottom_z(), cut.step_down) {
+            crate::hsm::emit(&mut res.toolpath, &plan, cut, p, prev, z);
+            let mut walls = walls_exact.clone();
+            while !walls.is_empty() {
+                let pos = res.toolpath.pos().map_or(Vec2::ZERO, |q| q.xy());
+                let (k, _) = walls
+                    .iter()
+                    .enumerate()
+                    .map(|(k, c)| (k, c.distance_to(pos)))
+                    .min_by(|a, b| a.1.partial_cmp(&b.1).unwrap())
+                    .unwrap();
+                let mut lp = walls.swap_remove(k);
+                if p.direction == Direction::Conventional {
+                    lp.reverse();
+                }
+                if p.corners {
+                    lp = dogbones(&lp, tool.radius());
+                }
+                wall_pass(&mut res.toolpath, &lp, cut, z, prev, tool.diameter, &boundary);
+            }
+            prev = z;
+        }
+        if finish.is_some() {
+            finish_walls(&cut.finishing(p.finish_feed_pct), p, &shape.parallel_offset(tool.radius() + p.stock_to_leave, &opts), tool.radius(), res);
+        }
+        return;
+    }
     let mut by_level: Vec<Vec<Contour>> = Vec::new();
     let mut d = d0;
     while by_level.len() < 10_000 {
-        let plain = shape.parallel_offset(d, &opts);
-        let sh = if adaptive {
-            // zaokrąglenie może też zabrać wąskie przesmyki (np. między wyspą a ścianą) —
-            // wtedy zostałby materiał; jeśli ubywa więcej niż same narożniki, zwykła pętla
-            let opened = plain.parallel_offset(rho, &opts).parallel_offset(-rho, &opts);
-            let area = |sh: &Shape<f64>| -> (f64, usize) {
-                let ls = to_loops(sh);
-                (ls.iter().map(|c| c.signed_area()).sum::<f64>().abs(), ls.iter().map(|c| c.verts.len()).sum())
-            };
-            let (a_plain, corners) = area(&plain);
-            let (a_open, _) = area(&opened);
-            if a_open >= a_plain - corners as f64 * rho * rho { opened } else { plain }
-        } else {
-            plain
-        };
+        let sh = shape.parallel_offset(d, &opts);
         let loops: Vec<Contour> = sh
             .ccw_plines
             .iter()
@@ -156,22 +176,8 @@ pub(crate) fn generate(cut: &CutParams, p: &PocketParams, tool: &Tool, contours:
         order.push(i);
     }
 
-    // HSM: na każdej głębokości na koniec przejście po ścianach (dobiera narożniki)
-    let first_wall = loops.len();
-    if adaptive {
-        for c in &walls_exact {
-            let mut c = c.clone();
-            if p.direction == Direction::Conventional {
-                c.reverse();
-            }
-            loops.push(Loop { contour: c, level: 0, parent: None, children: 0 });
-            order.push(loops.len() - 1);
-        }
-    }
-
     // granica obszaru dozwolonego dla środka narzędzia — do sprawdzania przejść
-    let boundary: Vec<Vec<Vec2>> =
-        if adaptive { &walls_exact } else { &by_level[0] }.iter().map(|c| c.flatten(0.01)).collect();
+    let boundary: Vec<Vec<Vec2>> = by_level[0].iter().map(|c| c.flatten(0.01)).collect();
     let link_max = stepover * 1.6 + 0.01;
 
     let tp = &mut res.toolpath;
@@ -194,11 +200,9 @@ pub(crate) fn generate(cut: &CutParams, p: &PocketParams, tool: &Tool, contours:
                 continue;
             }
             let start = walk.point_at(0.0);
-            // do ściany (HSM) można dojechać dalej — przez wybrany obszar, bez wychodzenia z kieszeni
-            let max_link = if i >= first_wall { link_max.max(tool.diameter) } else { link_max };
             let link = at_depth
                 && cur.is_some_and(|c| {
-                    (c.z - z).abs() < 1e-9 && c.xy().distance(start) <= max_link && !crosses(&boundary, c.xy(), start)
+                    (c.z - z).abs() < 1e-9 && c.xy().distance(start) <= link_max && !crosses(&boundary, c.xy(), start)
                 });
             let ramp = if link {
                 tp.feed(P3::from_xy(start, z), cut.feed);
@@ -234,6 +238,45 @@ pub(crate) fn generate(cut: &CutParams, p: &PocketParams, tool: &Tool, contours:
     if finish.is_some() {
         finish_walls(&cut.finishing(p.finish_feed_pct), p, &shape.parallel_offset(tool.radius() + p.stock_to_leave, &opts), tool.radius(), res);
     }
+}
+
+/// Jedno okrążenie ściany na głębokości `z` (dobiera narożniki po HSM): z bieżącego
+/// miejsca po wybranym, jeśli blisko i bez przecinania granicy, inaczej z góry.
+fn wall_pass(tp: &mut crate::toolpath::Toolpath, lp: &Contour, cut: &CutParams, z: f64, z_top: f64, link_max: f64, boundary: &[Vec<Vec2>]) {
+    let mut lp = lp.clone();
+    let cur = tp.pos();
+    if let Some(c) = cur {
+        if let Some((seg, q)) = lp.closest_point(c.xy()) {
+            lp.rotate_start_to(seg, q);
+        }
+    }
+    let walk = PathWalk::new(&lp);
+    if walk.is_empty() {
+        return;
+    }
+    let start = walk.point_at(0.0);
+    let link = cur.is_some_and(|c| (c.z - z).abs() < 1e-9 && c.xy().distance(start) <= link_max && !crosses(boundary, c.xy(), start));
+    if link {
+        tp.feed(P3::from_xy(start, z), cut.feed);
+    } else {
+        tp.travel_to(P3::from_xy(start, z_top + cut.retract_clearance), cut.safe_z);
+        tp.feed(P3::from_xy(start, z), cut.plunge_feed);
+    }
+    let z_of = move |_t: f64| z;
+    walk.emit(
+        tp,
+        &WalkSpec {
+            s_start: 0.0,
+            travel: walk.total,
+            z_of: &z_of,
+            tabs: &[],
+            tab_z: f64::NEG_INFINITY,
+            feed: cut.feed,
+            plunge_feed: cut.plunge_feed,
+            ramp_end: 0.0,
+            reverse: false,
+        },
+    );
 }
 
 /// Przejście wykańczające ścian kieszeni i wysp: jedno okrążenie każdej pętli
@@ -414,6 +457,107 @@ mod tests {
         off.kind = OpKind::Pocket(PocketParams { stepover: 0.15, ..Default::default() });
         let base = generate(&off, &tool, &[rect(0.0, 0.0, 60.0, 40.0), Contour::circle(Vec2::new(30.0, 20.0), 5.0)]);
         assert!(ups(&res) * 2 <= ups(&base) * 3 + 8, "HSM {} podniesień, offsetowa {}", ups(&res), ups(&base));
+    }
+
+    /// Szerokości zbieranego materiału [mm] w oknach 1 mm drogi (posortowane) na pierwszej warstwie i materiał,
+    /// który został (poza narożnikami, do których okrągły frez nie sięga) — liczone
+    /// niezależnie od algorytmu: koło freza przesuwane wzdłuż ścieżki po siatce 0,1 mm.
+    fn engagement(res: &OpResult, z: f64, tool_r: f64, rect: (f64, f64, f64, f64), island: Option<(Vec2, f64)>) -> (Vec<f64>, usize) {
+        let c = 0.1;
+        let (x0, y0, x1, y1) = rect;
+        let (nx, ny) = (((x1 - x0) / c) as usize + 1, ((y1 - y0) / c) as usize + 1);
+        let at = |i: usize, j: usize| Vec2::new(x0 + i as f64 * c, y0 + j as f64 * c);
+        let mut mat: Vec<bool> = (0..nx * ny).map(|k| island.is_none_or(|(ctr, ir)| at(k % nx, k / nx).distance(ctr) > ir)).collect();
+        let k = (tool_r / c).ceil() as isize;
+        let cut = |p: Vec2, mat: &mut Vec<bool>| -> usize {
+            let (ci, cj) = (((p.x - x0) / c).round() as isize, ((p.y - y0) / c).round() as isize);
+            let mut n = 0;
+            for dj in -k..=k {
+                for di in -k..=k {
+                    let (i, j) = (ci + di, cj + dj);
+                    if i < 0 || j < 0 || i >= nx as isize || j >= ny as isize {
+                        continue;
+                    }
+                    let q = at(i as usize, j as usize);
+                    if q.distance(p) <= tool_r && mat[j as usize * nx + i as usize] {
+                        mat[j as usize * nx + i as usize] = false;
+                        n += 1;
+                    }
+                }
+            }
+            n
+        };
+        let pl = res.toolpath.polyline(0.01);
+        let mut widths: Vec<f64> = Vec::new();
+        // narożniki prostokąta czyści przejście po ścianach (okrągły frez w kącie) — poza pomiarem
+        let corners = [Vec2::new(x0, y0), Vec2::new(x1, y0), Vec2::new(x1, y1), Vec2::new(x0, y1)];
+        let near_corner = |q: Vec2| corners.iter().any(|cr| q.distance(*cr) < 2.0 * tool_r + 3.0);
+        // okno 1 mm drogi: pole zebrane / długość
+        let (mut win_area, mut win_len) = (0usize, 0.0);
+        for w in pl.windows(2) {
+            let ((a, _), (b, rapid)) = (w[0], w[1]);
+            if rapid {
+                win_area = 0;
+                win_len = 0.0;
+                continue;
+            }
+            if (a.z - z).abs() > 1e-6 || (b.z - z).abs() > 1e-6 {
+                // zejście (helisa, wejście): zdejmuje materiał warstwy, nie liczy się do opasania
+                if a.z.min(b.z) < -1e-6 {
+                    let n = (a.distance(b) / 0.05).ceil().max(1.0) as usize;
+                    for s in 0..=n {
+                        cut(a.xy().lerp(b.xy(), s as f64 / n as f64), &mut mat);
+                    }
+                }
+                win_area = 0;
+                win_len = 0.0;
+                continue;
+            }
+            let n = (a.distance(b) / 0.05).ceil().max(1.0) as usize;
+            for s in 1..=n {
+                let q = a.xy().lerp(b.xy(), s as f64 / n as f64);
+                win_area += cut(q, &mut mat);
+                win_len += a.distance(b) / n as f64;
+                if win_len >= 1.0 {
+                    if !near_corner(q) {
+                        widths.push(win_area as f64 * c * c / win_len);
+                    }
+                    win_area = 0;
+                    win_len = 0.0;
+                }
+            }
+        }
+        // zostały materiał poza narożnikami prostokąta (promień freza od rogu)
+        // (oczka leżące na samej ścianie — dokładnie promień freza od przejścia po ścianie — nie liczą się)
+        let on_wall = |q: Vec2| q.x < x0 + 0.05 || q.x > x1 - 0.05 || q.y < y0 + 0.05 || q.y > y1 - 0.05;
+        let left = (0..nx * ny)
+            .filter(|&k| mat[k] && !on_wall(at(k % nx, k / nx)) && corners.iter().all(|cr| at(k % nx, k / nx).distance(*cr) > tool_r * 1.5))
+            .count();
+        widths.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        (widths, left)
+    }
+
+    #[test]
+    fn hsm_pocket_keeps_the_engagement_small() {
+        let tool = Tool { diameter: 6.0, ..Default::default() };
+        let island = (Vec2::new(30.0, 20.0), 5.0);
+        let shapes = [rect(0.0, 0.0, 60.0, 40.0), Contour::circle(island.0, island.1)];
+        let mut o = pocket_op();
+        o.cut.depth = 1.5;
+        o.kind = OpKind::Pocket(PocketParams { strategy: PocketStrategy::Adaptive, stepover: 0.15, ..Default::default() });
+        let hsm = generate(&o, &tool, &shapes);
+        let (w, left) = engagement(&hsm, -1.5, 3.0, (0.0, 0.0, 60.0, 40.0), Some(island));
+        let p95 = |w: &[f64]| w[(w.len() as f64 * 0.95) as usize];
+        let full = |w: &[f64]| w.iter().filter(|&&x| x > 5.0).count() as f64 / w.len() as f64;
+        // zadane 15 % Ø6 = 0,9 mm: prawie cała droga z małym opasaniem, nigdzie pełną szerokością
+        assert!(p95(&w) < 2.0, "HSM: 95 % drogi do {:.2} mm", p95(&w));
+        assert!(*w.last().unwrap() < 5.5, "HSM: najwięcej {:.2} mm", w.last().unwrap());
+        assert!(left < 50, "HSM zostawił {left} oczek materiału");
+        // offsetowa: pierwsze przejście i narożniki pełną szerokością freza
+        o.kind = OpKind::Pocket(PocketParams { stepover: 0.15, ..Default::default() });
+        let off = generate(&o, &tool, &shapes);
+        let (wo, _) = engagement(&off, -1.5, 3.0, (0.0, 0.0, 60.0, 40.0), Some(island));
+        assert!(full(&wo) > 0.02 && full(&w) == 0.0, "pełna szerokość: offsetowa {:.3}, HSM {:.3}", full(&wo), full(&w));
     }
 
     #[test]

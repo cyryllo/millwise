@@ -25,6 +25,14 @@ Version numbers:
   tool to follow. On every level it then clears only what the bigger cutter
   could not reach — narrow places between features — with a small overlap
   so nothing is left at the joint.
+- **Full HSM pocket (adaptive, trochoidal)**: the „Adaptive (HSM)” pocket
+  now keeps the cutter engagement constant. The cutter is guided step by
+  step so that it always takes about the set step-over of material — a
+  smooth spiral in open areas, trochoidal loops along walls and in narrow
+  places — and never cuts with its full width; it starts with a helix and
+  moves on to the next spot over the cleared area where it can. Walls and
+  corners get a pass at every depth. 3D roughing with the HSM strategy uses
+  the same clearing on every level.
 - **Pencil finishing**: one pass along the inner corners and valleys of the
   model — where the cutter touches two surfaces at once — typically with a
   small ball cutter after finishing with a bigger one. Convex edges and the

@@ -31,7 +31,8 @@ Polish and English.
   same tool together, for fewer tool changes.
   - **Profile** outside / inside, with tabs, ramp or arc lead-in, stock to
     leave and a finishing pass (with its own feed).
-  - **Pocket** offset, zigzag or HSM (small even step-over, rounded loops),
+  - **Pocket** offset, zigzag or HSM (constant cutter engagement: a spiral
+    in open areas, trochoidal loops in narrow places, never full width),
     with islands and a finishing pass.
   - **Corners (dog-bones)** in inside profiles and pockets, so square parts
     fit.

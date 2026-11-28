@@ -30,8 +30,9 @@ polsku i po angielsku.
   po sobie, żeby było mniej zmian narzędzia.
   - **Profil** zewnętrzny / wewnętrzny, z mostkami, rampą albo wejściem po
     łuku, naddatkiem i przejściem wykańczającym (z własnym posuwem).
-  - **Kieszeń** offsetowa, zygzak albo HSM (mały, równy krok, zaokrąglone
-    pętle), z wyspami i przejściem wykańczającym.
+  - **Kieszeń** offsetowa, zygzak albo HSM (stałe opasanie freza: spirala
+    na otwartym, pętle trochoidalne w wąskich miejscach, nigdy pełną
+    szerokością), z wyspami i przejściem wykańczającym.
   - **Uszka w narożnikach** profili wewnętrznych i kieszeni — kwadratowe
     elementy wchodzą do końca.
   - **Wiercenie:** pojedyncze, z wycofaniem albo frezowanie otworu po helisie.

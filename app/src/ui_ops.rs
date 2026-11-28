@@ -701,7 +701,7 @@ fn op_editor(ui: &mut egui::Ui, doc: &mut Document, i: usize, lib: &ToolLibrary,
                 changed |= ui.radio_value(&mut p.strategy, PocketStrategy::Zigzag, tr!("Zygzak")).changed();
                 changed |= ui
                     .radio_value(&mut p.strategy, PocketStrategy::Adaptive, "HSM")
-                    .on_hover_text(tr!("Mały, równy krok i zaokrąglone pętle bez ostrych zakrętów; ściany i narożniki na każdej głębokości"))
+                    .on_hover_text(tr!("Stałe opasanie freza: frez zbiera zawsze tyle samo materiału — spirala na otwartym, pętle trochoidalne w wąskich miejscach, bez wcinania się pełną szerokością; ściany i narożniki na każdej głębokości"))
                     .changed();
             });
             ui.end_row();
@@ -733,7 +733,7 @@ fn op_editor(ui: &mut egui::Ui, doc: &mut Document, i: usize, lib: &ToolLibrary,
                 changed |= ui.radio_value(&mut p.strategy, PocketStrategy::Zigzag, tr!("Zygzak")).changed();
                 changed |= ui
                     .radio_value(&mut p.strategy, PocketStrategy::Adaptive, "HSM")
-                    .on_hover_text(tr!("Mały, równy krok i zaokrąglone pętle bez ostrych zakrętów; ściany i narożniki na każdej głębokości"))
+                    .on_hover_text(tr!("Stałe opasanie freza: frez zbiera zawsze tyle samo materiału — spirala na otwartym, pętle trochoidalne w wąskich miejscach, bez wcinania się pełną szerokością; ściany i narożniki na każdej głębokości"))
                     .changed();
             });
             ui.end_row();

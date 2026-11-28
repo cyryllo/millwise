@@ -56,8 +56,6 @@ drewnie (jedna paczka = jedno wydanie):
       zgodna z GPL; układanie nieregularnych kształtów, też na arkuszach o
       stałym rozmiarze); przed startem sprawdzić licencje i użycie jako
       biblioteki.
-- [ ] Kieszeń o stałym kącie opasania (pełne HSM / trochoidalna) — teraz jest
-      uproszczona odmiana: mały krok i zaokrąglone pętle.
 
 **Paczki i program**
 
