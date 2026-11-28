@@ -281,6 +281,8 @@ pub enum Finish3DStrategy {
     Spiral,
     /// Przejścia promieniowe (szprychy) od środka.
     Radial,
+    /// Ołówkowa: jedno przejście wzdłuż wklęsłych narożników i dolin.
+    Pencil,
 }
 
 /// Obróbka wykańczająca 3D: przejścia równoległe po powierzchni modelu albo warstwice.

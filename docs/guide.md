@@ -315,6 +315,7 @@ after changing them, make the shape again.
 | **Finishing — Waterline** | Around the model at constant heights, for steep walls. Flat areas are left for the parallel finishing. |
 | **Finishing — Combined** | Both in one operation: waterlines where the surface is steeper than the **split angle** (45° by default), parallel passes where it is gentler, with a small overlap so no strip is left between them. |
 | **Finishing — Spiral / Radial** | One continuous spiral from the centre outwards, or passes from the centre like spokes — for domes, bowls and rosettes. The centre is the middle of the model, or of the selected curves (e.g. a circle around a dome). |
+| **Finishing — Pencil** | One pass along the inner corners and valleys, where the cutter touches two surfaces at once — with a small ball cutter after finishing with a bigger one. |
 | **Roughing — rest only** | Roughing again with a smaller cutter only where the bigger one (chosen in the operation) did not fit: narrow places between features. |
 | **Rest only** | Finishing only where a larger tool (chosen in the operation) could not reach: narrow valleys and corners. **Rest thicker than** skips thin leftovers. |
 | **Cut-out** | An outside profile along the silhouette of the model, with tabs, to cut the part out of the stock. |

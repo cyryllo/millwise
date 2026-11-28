@@ -49,6 +49,7 @@ pub(crate) fn generate(cut: &CutParams, p: &Finish3DParams, tool: &Tool, contour
             res.warnings.retain(|w| seen.insert(w.clone()));
         }
         Finish3DStrategy::Spiral | Finish3DStrategy::Radial => round(cut, p, tool, contours, m, &idx, range(lo, hi), res),
+        Finish3DStrategy::Pencil => pencil(cut, p, tool, contours, m, &idx, range(lo, hi), res),
     }
 }
 
@@ -105,6 +106,204 @@ fn round(
     // spirala — zewnętrzne zwoje wychodzą poza prostokąt modelu i wracają
     let long = 2.0 * reach;
     follow(cut, p, tool, m, idx, slope, &inside, paths, ds, (step * 1.6, long), res);
+}
+
+/// Kąt załamania powierzchni środka freza [°], od którego jest to wklęsły narożnik.
+const PENCIL_KINK_DEG: f64 = 20.0;
+
+/// Ołówkowa: wklęsłe narożniki i doliny to miejsca, w których powierzchnia, po
+/// której przesuwa się opuszczony frez, załamuje się w górę (frez dotyka tam dwóch
+/// ścian naraz); na wypukłych krawędziach frez się toczy — bez załamania. Pas
+/// załamań jest ścieniany do linii szerokości oczka, linie — ścieżkami.
+#[allow(clippy::too_many_arguments)]
+fn pencil(
+    cut: &CutParams,
+    p: &Finish3DParams,
+    tool: &Tool,
+    contours: &[Contour],
+    m: &ModelInput,
+    idx: &DropIndex,
+    slope: Option<(&SlopeMap, f32, f32)>,
+    res: &mut OpResult,
+) {
+    let h = m.heights;
+    let r = tool.radius();
+    let closed: Vec<&Contour> = contours.iter().filter(|c| crate::rough3d::is_boundary(c)).collect();
+    if closed.len() < contours.len() {
+        res.warnings.push(tr!("Pominięto krzywe otwarte — granicą obróbki są tylko zamknięte").into());
+    }
+    let limit: Vec<Vec<Vec2>> = closed.iter().map(|c| c.flatten(0.01)).collect();
+    let step = h.cell.clamp(0.1, 0.5);
+    let area = h.bounds().expanded(r + 2.0 * step);
+    let prof = ToolProfile::of(tool);
+    let (tz, nx, ny) = drop_grid(idx, &prof, p.allowance, area, step);
+    let bottom = cut.bottom_z() as f32;
+    let z = |i: usize, j: usize| {
+        let v = tz[j * nx + i];
+        if v.is_finite() { v.max(bottom) } else { bottom }
+    };
+    // załamanie w górę w którymkolwiek z czterech kierunków
+    let lim = PENCIL_KINK_DEG.to_radians();
+    let mut crease = vec![false; nx * ny];
+    for j in 1..ny.saturating_sub(1) {
+        for i in 1..nx.saturating_sub(1) {
+            // tylko tam, gdzie frez dotyka modelu (za jego brzegiem spada na dno — to nie narożnik)
+            if !tz[j * nx + i].is_finite() {
+                continue;
+            }
+            let c = z(i, j) as f64;
+            for (di, dj) in [(1isize, 0isize), (0, 1), (1, 1), (1, -1)] {
+                let len = step * ((di * di + dj * dj) as f64).sqrt();
+                let (ia, ja) = ((i as isize - di) as usize, (j as isize - dj) as usize);
+                let (ib, jb) = ((i as isize + di) as usize, (j as isize + dj) as usize);
+                if !tz[ja * nx + ia].is_finite() || !tz[jb * nx + ib].is_finite() {
+                    continue;
+                }
+                let a = z(ia, ja) as f64;
+                let b = z(ib, jb) as f64;
+                let kink = ((b - c) / len).atan() - ((c - a) / len).atan();
+                if kink > lim {
+                    crease[j * nx + i] = true;
+                    break;
+                }
+            }
+        }
+    }
+    let skeleton = thin(&crease, nx, ny);
+    let at = |i: usize, j: usize| area.min + Vec2::new(i as f64 * step, j as f64 * step);
+    let mut paths: Vec<Vec<Vec2>> = trace(&skeleton, nx, ny)
+        .into_iter()
+        .map(|pts| pts.into_iter().map(|(i, j)| at(i, j)).collect::<Vec<_>>())
+        .filter(|pts: &Vec<Vec2>| pts.windows(2).map(|w| w[0].distance(w[1])).sum::<f64>() >= r.max(2.0 * step))
+        .collect();
+    if paths.is_empty() {
+        res.warnings.push(tr!("Ołówkowa: model nie ma wklęsłych narożników ani dolin dla tego freza").into());
+        return;
+    }
+    // kolejność: najbliższa następna (od końca, który bliżej)
+    let mut ordered = Vec::with_capacity(paths.len());
+    let mut pos = area.min;
+    while !paths.is_empty() {
+        let (k, flip) = paths
+            .iter()
+            .enumerate()
+            .flat_map(|(k, pts)| [(k, false, pts[0].distance(pos)), (k, true, pts.last().unwrap().distance(pos))])
+            .min_by(|a, b| a.2.partial_cmp(&b.2).unwrap())
+            .map(|(k, f, _)| (k, f))
+            .unwrap();
+        let mut pts = paths.swap_remove(k);
+        if flip {
+            pts.reverse();
+        }
+        pos = *pts.last().unwrap();
+        ordered.push(pts);
+    }
+    let inside = |q: Vec2| {
+        if limit.is_empty() {
+            return true;
+        }
+        let mut n = 0;
+        for poly in &limit {
+            for k in 0..poly.len() {
+                let (a, b) = (poly[k], poly[(k + 1) % poly.len()]);
+                if (a.y > q.y) != (b.y > q.y) && q.x < a.x + (q.y - a.y) / (b.y - a.y) * (b.x - a.x) {
+                    n += 1;
+                }
+            }
+        }
+        n % 2 == 1
+    };
+    let ds = (h.cell * 2.0).clamp(0.05, 0.25);
+    follow(cut, p, tool, m, idx, slope, &inside, ordered, ds, (step * 3.0, 0.0), res);
+}
+
+/// Ścienianie do linii szerokości jednego oczka (Zhang–Suen).
+fn thin(mask: &[bool], nx: usize, ny: usize) -> Vec<bool> {
+    let mut m = mask.to_vec();
+    let get = |m: &[bool], i: isize, j: isize| i >= 0 && j >= 0 && (i as usize) < nx && (j as usize) < ny && m[j as usize * nx + i as usize];
+    loop {
+        let mut changed = false;
+        for pass in 0..2 {
+            let mut del = Vec::new();
+            for j in 0..ny as isize {
+                for i in 0..nx as isize {
+                    if !get(&m, i, j) {
+                        continue;
+                    }
+                    // sąsiedzi P2..P9 zgodnie z ruchem wskazówek zegara od góry
+                    let n = [
+                        get(&m, i, j - 1),
+                        get(&m, i + 1, j - 1),
+                        get(&m, i + 1, j),
+                        get(&m, i + 1, j + 1),
+                        get(&m, i, j + 1),
+                        get(&m, i - 1, j + 1),
+                        get(&m, i - 1, j),
+                        get(&m, i - 1, j - 1),
+                    ];
+                    let b = n.iter().filter(|x| **x).count();
+                    let a = (0..8).filter(|&k| !n[k] && n[(k + 1) % 8]).count();
+                    let (p2, p4, p6, p8) = (n[0], n[2], n[4], n[6]);
+                    let ok = if pass == 0 { !(p2 && p4 && p6) && !(p4 && p6 && p8) } else { !(p2 && p4 && p8) && !(p2 && p6 && p8) };
+                    if (2..=6).contains(&b) && a == 1 && ok {
+                        del.push(j as usize * nx + i as usize);
+                    }
+                }
+            }
+            changed |= !del.is_empty();
+            for k in del {
+                m[k] = false;
+            }
+        }
+        if !changed {
+            return m;
+        }
+    }
+}
+
+/// Linie ze ścienionej maski: od końców (jeden sąsiad), potem pozostałe pętle.
+fn trace(mask: &[bool], nx: usize, ny: usize) -> Vec<Vec<(usize, usize)>> {
+    let mut left = mask.to_vec();
+    let neigh = |left: &[bool], i: usize, j: usize| -> Vec<(usize, usize)> {
+        let mut out = Vec::new();
+        for dj in -1isize..=1 {
+            for di in -1isize..=1 {
+                if di == 0 && dj == 0 {
+                    continue;
+                }
+                let (a, b) = (i as isize + di, j as isize + dj);
+                if a >= 0 && b >= 0 && (a as usize) < nx && (b as usize) < ny && left[b as usize * nx + a as usize] {
+                    out.push((a as usize, b as usize));
+                }
+            }
+        }
+        out
+    };
+    let mut lines = Vec::new();
+    for pass in 0..2 {
+        for k in 0..nx * ny {
+            if !left[k] {
+                continue;
+            }
+            let (i, j) = (k % nx, k / nx);
+            // najpierw końce linii, potem (pętle) dowolny punkt
+            if pass == 0 && neigh(&left, i, j).len() != 1 {
+                continue;
+            }
+            let mut line = vec![(i, j)];
+            left[k] = false;
+            let mut cur = (i, j);
+            while let Some(&next) = neigh(&left, cur.0, cur.1).first() {
+                left[next.1 * nx + next.0] = false;
+                line.push(next);
+                cur = next;
+            }
+            if line.len() >= 2 {
+                lines.push(line);
+            }
+        }
+    }
+    lines
 }
 
 /// Spirala Archimedesa od środka do promienia `reach`: odstęp zwojów `step`,
@@ -1104,6 +1303,49 @@ mod tests {
         let same = Tool { diameter: 6.0, ..short };
         let res = generate_with_model(&o, &same, &[], Some(&m));
         assert!(!res.warnings.iter().any(|w| w.contains("Chwyt")), "{:?}", res.warnings);
+    }
+
+    #[test]
+    fn pencil_runs_along_valleys_and_inner_corners_only() {
+        let tool = Tool { diameter: 4.0, kind: ToolKind::BallEnd, ..Default::default() };
+        let stock = Aabb2 { min: Vec2::new(0.0, 0.0), max: Vec2::new(40.0, 20.0) };
+        let mk = |f: &dyn Fn(f32) -> f32| {
+            // powierzchnia zależna tylko od x, pasy co 0,5 mm
+            let mut t = Vec::new();
+            for k in 0..80 {
+                let (x0, x1) = (k as f32 * 0.5, (k + 1) as f32 * 0.5);
+                t.push([[x0, 0.0, f(x0)], [x1, 0.0, f(x1)], [x1, 20.0, f(x1)]]);
+                t.push([[x0, 0.0, f(x0)], [x1, 20.0, f(x1)], [x0, 20.0, f(x0)]]);
+            }
+            ModelHeights::from_triangles(&t, 0.1).unwrap()
+        };
+        let run = |h: &ModelHeights| {
+            let m = ModelInput { heights: h, stock, ref_tool: None };
+            let mut o = op(false);
+            o.cut.depth = 15.0;
+            o.kind = OpKind::Finish3D(Finish3DParams { strategy: Finish3DStrategy::Pencil, ..Default::default() });
+            generate_with_model(&o, &tool, &[], Some(&m))
+        };
+        // dolina „V” wzdłuż Y w x = 20 (zbocza 30°)
+        let valley = mk(&|x| -10.0 + 0.577 * (x - 20.0).abs());
+        let res = run(&valley);
+        assert!(res.warnings.is_empty(), "{:?}", res.warnings);
+        let pts = cutting_points(&res.toolpath);
+        assert!(pts.len() > 50);
+        let along: Vec<_> = pts.iter().filter(|q| q.y > 3.0 && q.y < 17.0).collect();
+        assert!(!along.is_empty() && along.iter().all(|q| (q.x - 20.0).abs() < 0.6), "{:?}", along.iter().find(|q| (q.x - 20.0).abs() >= 0.6));
+        // grzbiet „Λ” — wypukły, bez ścieżki
+        let ridge = mk(&|x| -1.0 - 0.577 * (x - 20.0).abs());
+        let res = run(&ridge);
+        assert!(res.warnings.iter().any(|w| w.contains("Ołówkowa")), "{:?}", res.warnings);
+        // narożnik dno–ściana: płyta na Z −10 i ściana od x = 25 w górę do Z 0
+        let corner = mk(&|x| if x <= 25.0 { -10.0 } else { 0.0 });
+        let res = run(&corner);
+        let pts = cutting_points(&res.toolpath);
+        let along: Vec<_> = pts.iter().filter(|q| q.y > 3.0 && q.y < 17.0 && q.z < -9.0).collect();
+        assert!(!along.is_empty(), "{:?}", res.warnings);
+        // środek kulki o promień od ściany, na dnie
+        assert!(along.iter().all(|q| (q.x - 23.0).abs() < 0.7), "{:?}", along.iter().find(|q| (q.x - 23.0).abs() >= 0.7));
     }
 
     #[test]

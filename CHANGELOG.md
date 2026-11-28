@@ -25,6 +25,10 @@ Version numbers:
   tool to follow. On every level it then clears only what the bigger cutter
   could not reach — narrow places between features — with a small overlap
   so nothing is left at the joint.
+- **Pencil finishing**: one pass along the inner corners and valleys of the
+  model — where the cutter touches two surfaces at once — typically with a
+  small ball cutter after finishing with a bigger one. Convex edges and the
+  outer edge of the model are left alone.
 
 ## 0.8.1 (2026-11-18)
 

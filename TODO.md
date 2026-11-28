@@ -32,8 +32,6 @@ drewnie (jedna paczka = jedno wydanie):
 
 **Paczka 6 — Resztki i zgrubna**
 
-- [ ] Ołówkowa (pencil): jedno przejście małym frezem wzdłuż wklęsłych
-      narożników i dolin.
 - [ ] Zgrubna HSM 3D: stałe obciążenie frezu w każdej warstwie (szybciej i
       bezpieczniej w twardym drewnie).
 
