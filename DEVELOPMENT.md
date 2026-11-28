@@ -104,7 +104,7 @@ The release description (Polish first, then English) goes to
 `packaging/release-notes/X.Y.Z.md`. Pushing the tag `vX.Y.Z` starts the GitHub
 workflow `.github/workflows/release.yml`: in an Ubuntu 22.04 container it runs
 the tests, builds the program and the AppImage, checks `--version`, and
-publishes the release (pre-release) with the AppImage and the description, to
+publishes the release (marked as the latest) with the AppImage and the description, to
 which it adds the SHA-256 of the file. The workflow stops when the tag and the
 version in `Cargo.toml` differ or the description is missing.
 
