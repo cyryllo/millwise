@@ -318,6 +318,65 @@ impl ModelHeights {
         ModelHeights { min: self.min, cell: self.cell, nx: self.nx, ny: self.ny, z: out, z_min: self.z_min, z_max: self.z_max }
     }
 
+    /// Mapa o oczku `f` razy większym: w każdym oczku najwyższy punkt z bloku f × f.
+    pub fn max_pooled(&self, f: usize) -> ModelHeights {
+        if f <= 1 {
+            return self.clone();
+        }
+        let (nx, ny) = (self.nx.div_ceil(f), self.ny.div_ceil(f));
+        let mut z = vec![f32::NEG_INFINITY; nx * ny];
+        for j in 0..self.ny {
+            for i in 0..self.nx {
+                let k = (j / f) * nx + i / f;
+                z[k] = z[k].max(self.z[j * self.nx + i]);
+            }
+        }
+        ModelHeights { min: self.min, cell: self.cell * f as f64, nx, ny, z, z_min: self.z_min, z_max: self.z_max }
+    }
+
+    /// Czy chwyt narzędzia ociera o model: nad końcem ostrzy (czubek + długość
+    /// ostrzy) narzędzie ma już tylko chwyt — jeśli w jego promieniu model jest
+    /// wyżej, chwyt trze o materiał (ostrza za krótkie na tę głębokość).
+    /// Zwraca (długość ścieżki z kolizją [mm], największe wejście chwytu w model [mm]).
+    pub fn shank_collisions(&self, tp: &crate::Toolpath, tool: &crate::Tool) -> Option<(f64, f64)> {
+        if tool.flute_length <= 0.0 {
+            return None;
+        }
+        let rs = (tool.shank_diameter.max(tool.diameter) * 0.5).max(0.01);
+        // mapa poszerzona o promień chwytu — także punkty tuż obok obrysu modelu (np. przy ścianie);
+        // liczona na zgrubnej siatce (maksimum z bloków, ok. 12 oczek na promień) — szybko i
+        // bezpiecznie (zgrubna mapa nigdy nie jest niższa od dokładnej)
+        let f = ((rs / 12.0) / self.cell).floor().max(1.0) as usize;
+        let coarse = self.max_pooled(f);
+        // blok zgrubnej mapy sięga do jednego oczka dalej — o tyle mniejszy promień
+        // (bez fałszywych ostrzeżeń, gdy chwyt tylko styka się z wyrównaną ścianą)
+        let r_check = if f > 1 { (rs - coarse.cell).max(coarse.cell) } else { rs };
+        let around = coarse.padded(coarse.bounds().expanded(rs + 2.0 * coarse.cell)).dilated(r_check);
+        let step = (self.cell * 2.0).max(0.1);
+        let (mut len, mut worst) = (0.0f64, 0.0f64);
+        let pl = tp.polyline(0.01);
+        for w in pl.windows(2) {
+            let ((a, _), (b, rapid)) = (w[0], w[1]);
+            if rapid {
+                continue;
+            }
+            let n = (a.distance(b) / step).ceil().max(1.0) as usize;
+            for k in 0..n {
+                let t = (k as f64 + 0.5) / n as f64;
+                let q = a.xy().lerp(b.xy(), t);
+                let z = a.z + (b.z - a.z) * t;
+                if let Some(top) = around.height_at(q) {
+                    let over = top - (z + tool.flute_length);
+                    if over > 0.05 {
+                        len += a.distance(b) / n as f64;
+                        worst = worst.max(over);
+                    }
+                }
+            }
+        }
+        (len > 0.0).then_some((len, worst))
+    }
+
     /// Najniższe Z czubka narzędzia nad punktem `p`, przy którym narzędzie nie
     /// wcina się w model (z naddatkiem `allowance`); `None`, gdy pod narzędziem nie ma modelu.
     pub fn drop_tool(&self, p: Vec2, tool: &ToolProfile, allowance: f64) -> Option<f64> {

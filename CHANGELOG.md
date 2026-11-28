@@ -15,6 +15,12 @@ Version numbers:
   is then measured from the surface of the model under the tool, so
   lettering or a pattern from the 2D drawing follows a curved board, a dome
   or a relief; step down works as usual.
+- **Warning when the tool shank would rub the model**: after a 3D
+  operation is computed, the toolpath is checked for places where the model
+  within the shank radius is higher than the end of the flutes — the flutes
+  are too short for that depth and the shank would rub the material (long,
+  thin cutters such as tapered ball cutters). The warning says how long a
+  stretch of the toolpath is affected and how deep.
 
 ## 0.8.1 (2026-11-18)
 

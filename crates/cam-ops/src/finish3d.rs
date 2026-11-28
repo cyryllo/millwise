@@ -1079,6 +1079,34 @@ mod tests {
     }
 
     #[test]
+    fn shank_rubbing_on_a_tall_wall_is_reported() {
+        // płyta 40 × 30 na Z −20 i kostka 10 × 10 do Z 0: przy ścianie kostki frez schodzi 20 mm
+        let quad = |x0: f32, y0: f32, x1: f32, y1: f32, z: f32| {
+            [[[x0, y0, z], [x1, y0, z], [x1, y1, z]], [[x0, y0, z], [x1, y1, z], [x0, y1, z]]]
+        };
+        let mut t = Vec::new();
+        t.extend(quad(0.0, 0.0, 40.0, 30.0, -20.0));
+        t.extend(quad(15.0, 10.0, 25.0, 20.0, 0.0));
+        let h = ModelHeights::from_triangles(&t, 0.1).unwrap();
+        let m = ModelInput { heights: &h, stock: Aabb2 { min: Vec2::new(0.0, 0.0), max: Vec2::new(40.0, 30.0) }, ref_tool: None };
+        let mut o = op(false);
+        o.cut.depth = 19.0;
+        o.kind = OpKind::Finish3D(Finish3DParams { strategy: Finish3DStrategy::Waterline, stepover: 0.5, ..Default::default() });
+        // frez Ø4 z chwytem Ø6: przy ścianie chwyt wchodzi 1 mm w kostkę
+        let short = Tool { diameter: 4.0, shank_diameter: 6.0, flute_length: 5.0, ..Default::default() };
+        let res = generate_with_model(&o, &short, &[], Some(&m));
+        assert!(res.warnings.iter().any(|w| w.contains("Chwyt")), "{:?}", res.warnings);
+        // ostrza dłuższe niż głębokość — bez ostrzeżenia
+        let long = Tool { flute_length: 30.0, ..short.clone() };
+        let res = generate_with_model(&o, &long, &[], Some(&m));
+        assert!(!res.warnings.iter().any(|w| w.contains("Chwyt")), "{:?}", res.warnings);
+        // chwyt tej samej średnicy co frez tylko styka się z wyrównaną ścianą — bez ostrzeżenia
+        let same = Tool { diameter: 6.0, ..short };
+        let res = generate_with_model(&o, &same, &[], Some(&m));
+        assert!(!res.warnings.iter().any(|w| w.contains("Chwyt")), "{:?}", res.warnings);
+    }
+
+    #[test]
     fn kept_runs_fill_gaps_and_drop_crumbs() {
         // 20 punktów co 1 mm; przerwa 2 pkt (wypełniana przy max_gap 3) i okruch 1 pkt
         let pts: Vec<Vec2> = (0..20).map(|i| Vec2::new(i as f64, 0.0)).collect();

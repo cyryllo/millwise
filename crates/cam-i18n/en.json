@@ -68,6 +68,7 @@
  "Błąd podczas liczenia ścieżki — zmień trochę ustawienia (np. odstęp przejść) i zgłoś problem": "Error while computing the toolpath — change the settings a little (e.g. the pass spacing) and report the problem",
  "Błędny wierzchołek w pliku STL": "Invalid vertex in the STL file",
  "Cały program jest liczony raz — potem przewijanie i odtwarzanie są płynne.": "The whole program is computed once — then seeking and playback are smooth.",
+ "Chwyt narzędzia ociera o model na ok. {:.0} mm ścieżki (do {:.1} mm) — ostrza ({:.1} mm) są za krótkie na tę głębokość. Użyj dłuższego freza albo obrabiaj płycej.": "The tool shank rubs the model along about {:.0} mm of the toolpath (up to {:.1} mm) — the flutes ({:.1} mm) are too short for this depth. Use a longer cutter or machine less deep.",
  "Chłodzenie / odciąg (M8)": "Coolant / dust extraction (M8)",
  "Chłodzenie mgłą (M7)": "Mist coolant (M7)",
  "Ciemne wyżej (odwróć)": "Dark is higher (invert)",

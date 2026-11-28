@@ -421,6 +421,17 @@ pub fn generate_with_model(op: &Operation, tool: &Tool, contours: &[Contour], mo
             None => res.warnings.push(tr!("Brak modelu 3D — wczytaj plik STL").into()),
         },
     }
+    // obróbka po modelu: czy chwyt nie trze o model w głębokich miejscach
+    if let (Some(m), true) = (model, needs_model(&op.kind)) {
+        if let Some((len, worst)) = m.heights.shank_collisions(&res.toolpath, tool) {
+            res.warnings.push(tr!(
+                "Chwyt narzędzia ociera o model na ok. {:.0} mm ścieżki (do {:.1} mm) — ostrza ({:.1} mm) są za krótkie na tę głębokość. Użyj dłuższego freza albo obrabiaj płycej.",
+                len.max(1.0),
+                worst,
+                tool.flute_length
+            ));
+        }
+    }
     res.toolpath.retract(op.cut.safe_z);
     res
 }

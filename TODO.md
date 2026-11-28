@@ -30,12 +30,6 @@ krzywych 2D, symulacja na GPU i „Ścieżki”. W projekcie jest zawsze jeden m
 Dalej w paczkach, w kolejności od największego pożytku przy frezowaniu w
 drewnie (jedna paczka = jedno wydanie):
 
-**Paczka 5 — Bezpieczeństwo**
-
-- [ ] Kolizja chwytu i nakrętki z modelem: ostrzeżenie, gdy w głębokim
-      miejscu ostrza są za krótkie i o materiał ociera chwyt (ważne przy
-      długich, wąskich frezach, np. kulowych stożkowych).
-
 **Paczka 6 — Resztki i zgrubna**
 
 - [ ] Ołówkowa (pencil): jedno przejście małym frezem wzdłuż wklęsłych
