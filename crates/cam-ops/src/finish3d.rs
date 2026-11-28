@@ -50,6 +50,7 @@ pub(crate) fn generate(cut: &CutParams, p: &Finish3DParams, tool: &Tool, contour
         }
         Finish3DStrategy::Spiral | Finish3DStrategy::Radial => round(cut, p, tool, contours, m, &idx, range(lo, hi), res),
         Finish3DStrategy::Pencil => pencil(cut, p, tool, contours, m, &idx, range(lo, hi), res),
+        Finish3DStrategy::Scallop => scallop(cut, p, tool, contours, m, &idx, range(lo, hi), res),
     }
 }
 
@@ -106,6 +107,135 @@ fn round(
     // spirala — zewnętrzne zwoje wychodzą poza prostokąt modelu i wracają
     let long = 2.0 * reach;
     follow(cut, p, tool, m, idx, slope, &inside, paths, ds, (step * 1.6, long), res);
+}
+
+/// Stały grzbiet: odległość od brzegu obszaru liczona po powierzchni, po której
+/// jedzie środek freza (krok między węzłami siatki ma długość 3D — przez strome
+/// miejsca dłuższy), a przejścia to linie stałej tej odległości co odstęp przejść.
+/// Na płaskim pierścienie są równo w rzucie z góry, na stromym gęstnieją — odstęp po
+/// powierzchni, a z nim wysokość grzbietów, jest wszędzie taki sam.
+#[allow(clippy::too_many_arguments)]
+fn scallop(
+    cut: &CutParams,
+    p: &Finish3DParams,
+    tool: &Tool,
+    contours: &[Contour],
+    m: &ModelInput,
+    idx: &DropIndex,
+    slope: Option<(&SlopeMap, f32, f32)>,
+    res: &mut OpResult,
+) {
+    use std::cmp::Reverse;
+    let h = m.heights;
+    let r = tool.radius();
+    let closed: Vec<&Contour> = contours.iter().filter(|c| crate::rough3d::is_boundary(c)).collect();
+    if closed.len() < contours.len() {
+        res.warnings.push(tr!("Pominięto krzywe otwarte — granicą obróbki są tylko zamknięte").into());
+    }
+    let limit: Vec<Vec<Vec2>> = closed.iter().map(|c| c.flatten(0.01)).collect();
+    let in_limit = |q: Vec2| {
+        if limit.is_empty() {
+            return true;
+        }
+        let mut n = 0;
+        for poly in &limit {
+            for k in 0..poly.len() {
+                let (a, b) = (poly[k], poly[(k + 1) % poly.len()]);
+                if (a.y > q.y) != (b.y > q.y) && q.x < a.x + (q.y - a.y) / (b.y - a.y) * (b.x - a.x) {
+                    n += 1;
+                }
+            }
+        }
+        n % 2 == 1
+    };
+    let step = h.cell.clamp(0.1, 0.5);
+    // obszar: wybrane krzywe albo model poszerzony o promień (wykończone też brzegi)
+    let area = if limit.is_empty() {
+        h.bounds().expanded(r)
+    } else {
+        let mut b = cam_geom::Aabb2::EMPTY;
+        limit.iter().flatten().for_each(|&q| b.add_point(q));
+        b
+    };
+    let prof = ToolProfile::of(tool);
+    let (tz, nx, ny) = drop_grid(idx, &prof, p.allowance, area, step);
+    let bottom = cut.bottom_z() as f32;
+    let z = |k: usize| if tz[k].is_finite() { tz[k].max(bottom) } else { bottom };
+    let at = |k: usize| area.min + Vec2::new((k % nx) as f64 * step, (k / nx) as f64 * step);
+    let domain: Vec<bool> = (0..nx * ny).map(|k| in_limit(at(k))).collect();
+    // ziarna: węzły obszaru na jego brzegu (sąsiad poza obszarem albo poza siatką)
+    let mut dist = vec![f32::INFINITY; nx * ny];
+    let mut heap = std::collections::BinaryHeap::new();
+    for k in 0..nx * ny {
+        if !domain[k] {
+            continue;
+        }
+        let (i, j) = ((k % nx) as isize, (k / nx) as isize);
+        let edge = [(-1, 0), (1, 0), (0, -1), (0, 1)].iter().any(|&(di, dj)| {
+            let (a, b) = (i + di, j + dj);
+            a < 0 || b < 0 || a >= nx as isize || b >= ny as isize || !domain[b as usize * nx + a as usize]
+        });
+        if edge {
+            dist[k] = 0.0;
+            heap.push((Reverse(0u32), k));
+        }
+    }
+    // Dijkstra po siatce (8 sąsiadów), długość kroku 3D
+    let key = |d: f32| (d * 1000.0) as u32;
+    while let Some((Reverse(dk), k)) = heap.pop() {
+        if dk > key(dist[k]) {
+            continue;
+        }
+        let (i, j) = ((k % nx) as isize, (k / nx) as isize);
+        for (di, dj) in [(-1isize, 0isize), (1, 0), (0, -1), (0, 1), (-1, -1), (1, -1), (-1, 1), (1, 1)] {
+            let (a, b) = (i + di, j + dj);
+            if a < 0 || b < 0 || a >= nx as isize || b >= ny as isize {
+                continue;
+            }
+            let n = b as usize * nx + a as usize;
+            if !domain[n] {
+                continue;
+            }
+            let dxy = step * ((di * di + dj * dj) as f64).sqrt();
+            let dz = (z(n) - z(k)) as f64;
+            let nd = dist[k] + (dxy * dxy + dz * dz).sqrt() as f32;
+            if nd < dist[n] {
+                dist[n] = nd;
+                heap.push((Reverse(key(nd)), n));
+            }
+        }
+    }
+    let vals: Vec<f32> = (0..nx * ny).map(|k| if domain[k] { dist[k] } else { f32::NEG_INFINITY }).collect();
+    let max = vals.iter().copied().filter(|v| v.is_finite()).fold(0.0f32, f32::max) as f64;
+    let spacing = (p.stepover.clamp(0.001, 1.0) * tool.diameter).max(0.01);
+    let tol = (step * 0.1).max(0.005);
+    // przejścia od brzegu do środka
+    let mut paths: Vec<Vec<Vec2>> = Vec::new();
+    let mut lvl = spacing * 0.5;
+    while lvl < max && paths.len() < 20_000 {
+        for c in crate::model::iso_contours(&vals, nx, ny, area.min, step, lvl, f64::INFINITY, tol) {
+            let mut pts: Vec<Vec2> = c.verts.iter().map(|v| v.p).collect();
+            if pts.len() < 2 {
+                continue;
+            }
+            // początek pętli najbliżej końca poprzedniego przejścia — krótkie przejście
+            if let Some(prev) = paths.last().and_then(|p: &Vec<Vec2>| p.last().copied()) {
+                let k = (0..pts.len()).min_by(|&a, &b| pts[a].distance(prev).partial_cmp(&pts[b].distance(prev)).unwrap()).unwrap();
+                pts.rotate_left(k);
+            }
+            let f = pts[0];
+            pts.push(f);
+            paths.push(pts);
+        }
+        lvl += spacing;
+    }
+    if paths.is_empty() {
+        res.warnings.push(tr!("Stały grzbiet: obszar za mały dla tego odstępu przejść").into());
+        return;
+    }
+    let ds = (h.cell * 2.0).clamp(0.05, 0.25);
+    let reach = area.size().x.max(area.size().y);
+    follow(cut, p, tool, m, idx, slope, &in_limit, paths, ds, (spacing * 1.6, reach), res);
 }
 
 /// Kąt załamania powierzchni środka freza [°], od którego jest to wklęsły narożnik.
@@ -1346,6 +1476,45 @@ mod tests {
         assert!(!along.is_empty(), "{:?}", res.warnings);
         // środek kulki o promień od ściany, na dnie
         assert!(along.iter().all(|q| (q.x - 23.0).abs() < 0.7), "{:?}", along.iter().find(|q| (q.x - 23.0).abs() >= 0.7));
+    }
+
+    #[test]
+    fn scallop_spacing_is_constant_on_the_surface() {
+        let h = dome();
+        let tool = Tool { diameter: 6.0, kind: ToolKind::BallEnd, ..Default::default() };
+        let m = ModelInput { heights: &h, stock: Aabb2 { min: Vec2::new(0.0, 0.0), max: Vec2::new(30.0, 30.0) }, ref_tool: None };
+        let mut o = op(false);
+        o.kind = OpKind::Finish3D(Finish3DParams { strategy: Finish3DStrategy::Scallop, stepover: 0.1, ..Default::default() });
+        let res = generate_with_model(&o, &tool, &[], Some(&m));
+        assert!(res.warnings.is_empty(), "{:?}", res.warnings);
+        // przecięcia przejść z linią y = 15 po prawej stronie kopuły: (x, z)
+        let pl = res.toolpath.polyline(0.01);
+        let mut hits: Vec<(f64, f64)> = Vec::new();
+        for w in pl.windows(2) {
+            let ((a, _), (b, rapid)) = (w[0], w[1]);
+            if rapid || (a.y - 15.0) * (b.y - 15.0) > 0.0 || (a.y - b.y).abs() < 1e-9 || a.z > -0.01 {
+                continue;
+            }
+            let t = (15.0 - a.y) / (b.y - a.y);
+            let x = a.x + (b.x - a.x) * t;
+            if x > 16.0 && x < 30.0 {
+                hits.push((x, a.z + (b.z - a.z) * t));
+            }
+        }
+        hits.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap());
+        hits.dedup_by(|a, b| (a.0 - b.0).abs() < 0.05);
+        assert!(hits.len() > 10, "{hits:?}");
+        // odstępy po powierzchni ≈ 0,6 mm — i na zboczu, i na płycie
+        let gaps: Vec<(f64, f64)> = hits.windows(2).map(|w| (w[0].0, ((w[1].0 - w[0].0).powi(2) + (w[1].1 - w[0].1).powi(2)).sqrt())).collect();
+        for &(x, g) in &gaps {
+            assert!(g > 0.35 && g < 0.9, "odstęp po powierzchni {g:.2} mm przy x = {x:.2}");
+        }
+        // w rzucie z góry: na stromym zboczu gęściej niż na płycie
+        let xy = |lo: f64, hi: f64| {
+            let v: Vec<f64> = hits.windows(2).filter(|w| w[0].0 > lo && w[1].0 < hi).map(|w| w[1].0 - w[0].0).collect();
+            v.iter().sum::<f64>() / v.len().max(1) as f64
+        };
+        assert!(xy(24.0, 27.0) < xy(28.5, 30.0) * 0.8, "zbocze {:.2}, płyta {:.2}", xy(24.0, 27.0), xy(28.5, 30.0));
     }
 
     #[test]

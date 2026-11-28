@@ -33,6 +33,12 @@ Version numbers:
   moves on to the next spot over the cleared area where it can. Walls and
   corners get a pass at every depth. 3D roughing with the HSM strategy uses
   the same clearing on every level.
+- **Constant scallop finishing**: passes from the edge inwards at a
+  constant distance measured on the surface the cutter moves along. On flat
+  places they are evenly spaced seen from above, on steep slopes they come
+  closer together — the spacing on the surface, and with it the scallop
+  height, is the same everywhere. (Vertical walls are still best done with
+  waterlines.)
 - **Pencil finishing**: one pass along the inner corners and valleys of the
   model — where the cutter touches two surfaces at once — typically with a
   small ball cutter after finishing with a bigger one. Convex edges and the

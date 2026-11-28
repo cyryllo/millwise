@@ -412,7 +412,7 @@ impl SimState {
                     | cam_ops::Finish3DStrategy::Radial
                     | cam_ops::Finish3DStrategy::Pencil => Some(true),
                     cam_ops::Finish3DStrategy::Waterline => Some(false),
-                    cam_ops::Finish3DStrategy::Combined => None,
+                    cam_ops::Finish3DStrategy::Combined | cam_ops::Finish3DStrategy::Scallop => None,
                 },
                 _ => Some(false),
             });

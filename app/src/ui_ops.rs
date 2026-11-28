@@ -815,12 +815,17 @@ fn op_editor(ui: &mut egui::Ui, doc: &mut Document, i: usize, lib: &ToolLibrary,
                     .on_hover_text(tr!("Przejścia od środka jak szprychy — rozety, promieniste wzory"))
                     .changed();
                 changed |= ui
+                    .radio_value(&mut p.strategy, cam_ops::Finish3DStrategy::Scallop, tr!("Stały grzbiet"))
+                    .on_hover_text(tr!("Przejścia od brzegu do środka w stałej odległości liczonej po powierzchni — jednakowe grzbiety na stromym i na płaskim"))
+                    .changed();
+                changed |= ui
                     .radio_value(&mut p.strategy, cam_ops::Finish3DStrategy::Pencil, tr!("Ołówkowa"))
                     .on_hover_text(tr!("Jedno przejście wzdłuż wklęsłych narożników i dolin — po wykańczaniu większym frezem, małym frezem kulowym"))
                     .changed();
             });
             ui.end_row();
             let pencil = p.strategy == cam_ops::Finish3DStrategy::Pencil;
+            let on_surface = p.strategy == cam_ops::Finish3DStrategy::Scallop;
             let round = matches!(p.strategy, cam_ops::Finish3DStrategy::Spiral | cam_ops::Finish3DStrategy::Radial);
             if round {
                 ui.label("");
@@ -842,7 +847,18 @@ fn op_editor(ui: &mut egui::Ui, doc: &mut Document, i: usize, lib: &ToolLibrary,
             // w mm — przy frezach z cienką końcówką (V, grawerski) % średnicy nic nie mówi
             let mut mm = p.stepover * d;
             if !pencil {
-            ui_kit::label(ui, if waterline { tr!("Odstęp warstw") } else if combined { tr!("Odstęp przejść i warstw") } else { tr!("Odstęp przejść") });
+            ui_kit::label(
+                ui,
+                if waterline {
+                    tr!("Odstęp warstw")
+                } else if combined {
+                    tr!("Odstęp przejść i warstw")
+                } else if on_surface {
+                    tr!("Odstęp po powierzchni")
+                } else {
+                    tr!("Odstęp przejść")
+                },
+            );
             ui.horizontal(|ui| {
                 if ui.add(egui::DragValue::new(&mut mm).range(0.01..=d.max(0.01)).speed(0.005).max_decimals(3).suffix(" mm")).changed() {
                     p.stepover = mm / d.max(1e-6);
@@ -870,7 +886,7 @@ fn op_editor(ui: &mut egui::Ui, doc: &mut Document, i: usize, lib: &ToolLibrary,
                 ui.end_row();
             }
             }
-            if !waterline && !round && !pencil {
+            if !waterline && !round && !pencil && !on_surface {
                 changed |= num(ui, tr!("Kierunek przejść"), &mut p.angle, -180.0..=180.0, 1.0, "°");
                 ui_kit::label(ui, tr!("Drugi raz w poprzek"));
                 changed |= ui.checkbox(&mut p.cross, "").on_hover_text(tr!("Drugie przejście pod kątem 90° — gładziej na zboczach równoległych do pierwszego")).changed();

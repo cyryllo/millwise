@@ -34,8 +34,6 @@ drewnie (jedna paczka = jedno wydanie):
 
 - [ ] Obróbka 3D na stronie B (odwrócona płyta) — detale obrabiane z dwóch
       stron.
-- [ ] Wykańczanie ze stałym odstępem na powierzchni (scallop): jednakowe
-      grzbiety na stromym i na płaskim.
 
 ## 3. Pomysły na dalej
 

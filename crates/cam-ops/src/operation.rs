@@ -283,6 +283,9 @@ pub enum Finish3DStrategy {
     Radial,
     /// Ołówkowa: jedno przejście wzdłuż wklęsłych narożników i dolin.
     Pencil,
+    /// Stały grzbiet: przejścia w stałej odległości liczonej po powierzchni (od brzegu
+    /// do środka) — jednakowe grzbiety na stromym i na płaskim.
+    Scallop,
 }
 
 /// Obróbka wykańczająca 3D: przejścia równoległe po powierzchni modelu albo warstwice.

@@ -312,6 +312,7 @@ krzywych: po ich zmianie utwórz kształt od nowa.
 | **Wykańczająca — warstwicowa** | Wokół modelu na stałych wysokościach — na strome ściany. Płaskie miejsca zostają dla równoległej. |
 | **Wykańczająca — łączona** | Obie naraz, w jednej operacji: warstwice tam, gdzie powierzchnia jest bardziej stroma niż **kąt graniczny** (domyślnie 45°), przejścia równoległe tam, gdzie jest łagodniejsza — z małą zakładką, żeby nie został pasek między nimi. |
 | **Wykańczająca — spiralna / promieniowa** | Jedna ciągła spirala od środka na zewnątrz albo przejścia od środka jak szprychy — do kopuł, mis i rozet. Środek to środek modelu albo zaznaczonych krzywych (np. okręgu wokół kopuły). |
+| **Wykańczająca — stały grzbiet** | Przejścia od brzegu do środka w stałej odległości liczonej po powierzchni: na stromym w rzucie z góry gęstnieją, więc grzbiety są wszędzie jednakowe. Pionowe ściany lepiej nadal warstwicami. |
 | **Wykańczająca — ołówkowa** | Jedno przejście wzdłuż wklęsłych narożników i dolin, gdzie frez dotyka dwóch powierzchni naraz — małym frezem kulowym po wykańczaniu większym. |
 | **Zgrubna — tylko resztki** | Ponowna zgrubna mniejszym frezem tylko tam, gdzie większy (wybrany w operacji) się nie zmieścił: wąskie miejsca między elementami. |
 | **Tylko resztki** | Wykańczanie tylko tam, gdzie większe narzędzie (wybrane w operacji) nie sięgnęło: wąskie doliny i narożniki. **Resztki grubsze niż** pomija cienkie pozostałości. |
