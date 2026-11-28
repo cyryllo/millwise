@@ -274,6 +274,37 @@ impl ModelHeights {
         }
     }
 
+    /// Mapa ze „słupkami” w kołach `discs` (środek, promień) aż do wysokości `z`:
+    /// miejsca, których narzędzie nie może ruszyć (kołki ustalające w obróbce
+    /// dwustronnej) — każda strategia omija je jak model.
+    pub fn with_pillars(&self, discs: &[(Vec2, f64)], z: f64) -> ModelHeights {
+        let mut b = self.bounds();
+        for &(c, r) in discs {
+            b = b.union(&Aabb2 { min: c - Vec2::new(r, r), max: c + Vec2::new(r, r) });
+        }
+        let mut g = self.padded(b.expanded(self.cell));
+        let c = g.cell;
+        for &(p, r) in discs {
+            // oczko, które choć trochę zachodzi na koło
+            let reach = r + c * std::f64::consts::FRAC_1_SQRT_2;
+            let i0 = (((p.x - reach - g.min.x) / c).floor().max(0.0)) as usize;
+            let j0 = (((p.y - reach - g.min.y) / c).floor().max(0.0)) as usize;
+            let i1 = (((p.x + reach - g.min.x) / c).ceil() as usize).min(g.nx);
+            let j1 = (((p.y + reach - g.min.y) / c).ceil() as usize).min(g.ny);
+            for j in j0..j1 {
+                for i in i0..i1 {
+                    let q = g.min + Vec2::new((i as f64 + 0.5) * c, (j as f64 + 0.5) * c);
+                    if q.distance(p) <= reach {
+                        let k = j * g.nx + i;
+                        g.z[k] = g.z[k].max(z as f32);
+                    }
+                }
+            }
+        }
+        g.z_max = g.z_max.max(z);
+        g
+    }
+
     /// Mapa „pogrubiona” o `radius`: w każdym oczku najwyższy punkt modelu w kole
     /// o tym promieniu (filtr maksimum: wiersze koła × przesuwne maksimum w wierszu).
     pub fn dilated(&self, radius: f64) -> ModelHeights {

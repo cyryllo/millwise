@@ -19,6 +19,11 @@ Simulation timing (release build, prints the time of each stage):
 3D toolpath timing on an STL file:
 `cargo run --release -p cam-ops --example time3d -- samples/model.stl`.
 
+A test kit for a real machine (projects, STL models and G-code for 3 mm
+flat and ball cutters from your tool library, on foam):
+`MILLWISE_TEST_KIT=folder cargo test --release -p millwise make_test_kit -- --ignored`
+(`app/src/test_kit.rs`; only built for tests).
+
 `MILLWISE_OPEN` opens a view or a window at start, for screenshots and
 manual checks: `3d`, `simend`, `simat=0.25` (simulation at a fraction of the
 program), `nopaths` (simulation without toolpaths and model), `hidepaths`, `simpaths` (the „Toolpaths” view), `bottom`, `tools`, `tool=16` (tool library with tool T16), `machines`, `about`, `keys` (keyboard shortcuts), `auto` (automation window),

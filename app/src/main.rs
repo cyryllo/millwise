@@ -16,6 +16,8 @@ mod doc;
 mod history;
 mod model3d;
 mod i18n_check;
+#[cfg(test)]
+mod test_kit;
 mod view2d;
 mod view2d_gpu;
 mod view3d;

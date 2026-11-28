@@ -222,6 +222,14 @@ impl PartialEq for Key3D {
     }
 }
 
+/// Mapa wysokości modelu z kołkami ustalającymi jako przeszkodami (liczona raz).
+pub(crate) type PinHeights = (std::sync::Arc<cam_ops::model::ModelHeights>, Vec<(Vec2, f64)>, std::sync::Arc<cam_ops::model::ModelHeights>);
+
+/// Zapas wokół otworów na kołki, którego ścieżki 3D nie ruszają [mm].
+const PIN_CLEARANCE: f64 = 2.0;
+/// Warstwa otworów na kołki ustalające.
+const PINS_LAYER: &str = "KOŁKI";
+
 /// Zapamiętany wynik operacji 3D (liczy się długo) — ponownie liczony dopiero,
 /// gdy zmieni się operacja, narzędzie, krzywe, model albo półfabrykat.
 pub(crate) struct Cache3D {
@@ -304,6 +312,8 @@ pub struct Document {
     pub(crate) cache3d: Vec<Cache3D>,
     /// Operacje 3D liczone w tle.
     pub(crate) jobs3d: Vec<Job3D>,
+    /// Mapy wysokości z kołkami ustalającymi jako przeszkodami: (mapa modelu, koła, wynik).
+    pub(crate) pillars: Vec<PinHeights>,
     /// Liczyć operacje 3D w tle (okno programu); bez tego — od razu (testy, zapis).
     pub background3d: bool,
 }
@@ -551,15 +561,34 @@ impl Document {
     /// (poza warstwą KOŁKI), w odstępie `pin_gap` od niego.
     pub fn pin_centers(&self) -> Option<[Vec2; 2]> {
         let t = self.stock.two_sided.as_ref()?;
-        let part = (0..self.contours.len())
-            .filter(|&i| self.layers.get(self.contours[i].layer).is_none_or(|l| l.name != "KOŁKI"))
-            .map(|i| self.contours[i].bbox)
-            .reduce(|a, b| a.union(&b))?;
+        let part = self.part_bbox()?;
         let r = t.pin_diameter * 0.5;
         Some(match t.axis {
             FlipAxis::Y => [Vec2::new(t.pos, part.min.y - t.pin_gap - r), Vec2::new(t.pos, part.max.y + t.pin_gap + r)],
             FlipAxis::X => [Vec2::new(part.min.x - t.pin_gap - r, t.pos), Vec2::new(part.max.x + t.pin_gap + r, t.pos)],
         })
+    }
+
+    fn is_pin(&self, i: usize) -> bool {
+        self.layers.get(self.contours[i].layer).is_some_and(|l| l.name == PINS_LAYER)
+    }
+
+    /// Obrys detalu z góry: krzywe (bez otworów na kołki) i model 3D.
+    pub fn part_bbox(&self) -> Option<Aabb2> {
+        let model = self.stock.model.as_ref().map(|m| m.footprint());
+        (0..self.contours.len()).filter(|&i| !self.is_pin(i)).map(|i| self.contours[i].bbox).chain(model).reduce(|a, b| a.union(&b))
+    }
+
+    /// Otwory na kołki w projekcie dwustronnym (środek, promień z zapasem) — ścieżki 3D je omijają.
+    fn pin_discs(&self) -> Vec<(Vec2, f64)> {
+        if self.stock.two_sided.is_none() {
+            return Vec::new();
+        }
+        (0..self.contours.len())
+            .filter(|&i| self.is_pin(i))
+            .filter_map(|i| self.contours[i].contour.as_circle())
+            .map(|(c, r)| (c, r + PIN_CLEARANCE))
+            .collect()
     }
 
     /// Liczba zmian narzędzia między kolejnymi włączonymi operacjami.
@@ -629,7 +658,34 @@ impl Document {
             }
             _ => None,
         };
-        let stock_box = self.stock_box();
+        // kołki ustalające: przeszkody dla ścieżek 3D (na stronie B — odbite)
+        let pins = self.pin_discs();
+        let pins_b: Vec<(Vec2, f64)> = match &self.stock.two_sided {
+            Some(t) => pins.iter().map(|&(c, r)| (t.mirror_point(P3::from_xy(c, 0.0)).xy(), r)).collect(),
+            None => Vec::new(),
+        };
+        let mut pillars = std::mem::take(&mut self.pillars);
+        let mut with_pins = |h: Option<std::sync::Arc<cam_ops::model::ModelHeights>>, discs: Vec<(Vec2, f64)>| {
+            let h = h?;
+            if discs.is_empty() {
+                return Some(h);
+            }
+            if let Some(p) = pillars.iter().find(|p| std::sync::Arc::ptr_eq(&p.0, &h) && p.1 == discs) {
+                return Some(p.2.clone());
+            }
+            // słupek nad górą płyty: zgrubna omija go na każdej warstwie, wykańczająca przejeżdża nad nim
+            let n = std::sync::Arc::new(h.with_pillars(&discs, 1.0));
+            pillars.push((h, discs, n.clone()));
+            if pillars.len() > 4 {
+                pillars.remove(0);
+            }
+            Some(n)
+        };
+        let heights = with_pins(heights, pins);
+        let heights_b = with_pins(heights_b, pins_b);
+        self.pillars = pillars;
+        // obszar obróbki 3D: detal z naddatkiem — bez otworów na kołki, które leżą poza nim
+        let stock_box = self.part_bbox().map(|b| b.expanded(self.stock.margin));
         self.op_cache = self
             .ops
             .iter()
@@ -1470,6 +1526,60 @@ mod model_tests {
         let shelf = z_near(mirror(fp.min.x + 3.0));
         assert!(post > -0.5, "nad słupkiem: {post}");
         assert!(shelf < -9.0 && shelf > -11.0, "nad spodem półki: {shelf}");
+    }
+
+    #[test]
+    fn three_d_toolpaths_keep_away_from_the_dowel_pins() {
+        // płytka 40 × 20 × 10 z kopułką; krzywa obrysu, kołki poza nim
+        let mut t = cuboid([0.0, 0.0, 0.0], [40.0, 20.0, 6.0]);
+        t.extend(cuboid([15.0, 5.0, 6.0], [25.0, 15.0, 10.0]));
+        let mut d = Document::default();
+        d.finish_load();
+        d.background3d = false;
+        d.set_model(crate::model3d::Model3D::new("p.stl".into(), cam_io::Mesh { tris: t }, 1.0));
+        d.place_at_origin();
+        let part = d.part_bbox().unwrap();
+        d.stock.two_sided = Some(TwoSided { axis: FlipAxis::Y, pos: part.center().x, pin_diameter: 6.0, ..Default::default() });
+        let [a, b] = d.pin_centers().expect("kołki także bez krzywych — poza obrysem modelu");
+        assert!(a.y < part.min.y - 3.0 && b.y > part.max.y + 3.0, "kołki poza modelem: {a:?} {b:?}");
+        let items: Vec<ClipItem> =
+            [a, b].iter().map(|&c| ClipItem { contour: Contour::circle(c, 3.0), layer: PINS_LAYER.into(), source: "k".into() }).collect();
+        d.add_contours(&items, Vec2::ZERO);
+        let lib = ToolLibrary::with_defaults();
+        let flat = lib.tools.iter().find(|t| matches!(t.kind, cam_ops::ToolKind::FlatEnd)).unwrap().clone();
+        for side in [cam_ops::Side::A, cam_ops::Side::B] {
+            let mut cut = cam_ops::CutParams { depth: 8.0, ..Default::default() };
+            cut.apply_tool(&flat, cam_ops::DEFAULT_MATERIAL);
+            d.add_op(Operation {
+                side,
+                name: "z".into(),
+                enabled: true,
+                kind: cam_ops::OpKind::Rough3D(cam_ops::Rough3DParams::default()),
+                tool_id: flat.id,
+                cut,
+                contours: vec![],
+            });
+        }
+        d.regenerate(&lib, None);
+        let r = flat.radius();
+        for c in d.op_cache.iter().map(|c| c.as_ref().unwrap()) {
+            assert!(c.result.toolpath.moves.len() > 20);
+            let pl = c.result.toolpath.polyline(0.01);
+            for w in pl.windows(2) {
+                let ((p, _), (q, rapid)) = (w[0], w[1]);
+                if rapid || q.z > -0.01 {
+                    continue;
+                }
+                for k in 0..=20 {
+                    let x = p.xy().lerp(q.xy(), k as f64 / 20.0);
+                    for pin in [a, b] {
+                        assert!(x.distance(pin) > 3.0 + r + PIN_CLEARANCE - 0.3, "frez przy kołku: {x:?} (kołek {pin:?})");
+                    }
+                    // obszar obróbki: detal z naddatkiem, nie aż do kołków
+                    assert!(part.expanded(d.stock.margin + 2.0 * r + 0.1).contains_point(x), "poza obszarem: {x:?}");
+                }
+            }
+        }
     }
 
     #[test]

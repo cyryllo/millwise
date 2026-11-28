@@ -6,6 +6,18 @@ Version numbers:
 - the **second number** goes up with every release that adds features;
 - the **third number** goes up for releases that only fix bugs.
 
+## Unreleased
+
+### Fixed
+
+- **3D machining in two-sided projects keeps away from the dowel pins.**
+  The dowel holes made the stock bigger, and 3D roughing then cleared the
+  whole stock — also over the holes, where on side B the pins stand, and all
+  around the part. 3D toolpaths now go around the dowel holes with 2 mm to
+  spare, and the 3D machining area is the part with its margin, without the
+  holes. Dowel holes are also placed outside the 3D model, not only outside
+  the curves.
+
 ## 0.9.0 (2026-11-28)
 
 ### Added

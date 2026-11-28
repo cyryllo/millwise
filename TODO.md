@@ -28,6 +28,13 @@ krzywych 2D, symulacja na GPU i „Ścieżki”. W projekcie jest zawsze jeden m
 3D (decyzja: tak najprościej); kilka elementów — tylko w 2D. Szczegóły w
 [ROADMAP.md](ROADMAP.md).
 
+**Poprawki**
+
+- [ ] Wejście po rampie w bardzo małym obszarze (np. okno 12 × 12 frezem
+      3 mm w zgrubnej 3D): rampa idzie po pętli ułamka milimetra — tysiące
+      linii G-code i praktycznie wjazd w miejscu. Dać wtedy helisę o
+      rozsądnym promieniu albo krótką rampę tam i z powrotem.
+
 ## 3. Pomysły na dalej
 
 **Frezowanie 2D**
