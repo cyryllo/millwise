@@ -30,9 +30,6 @@ krzywych 2D, symulacja na GPU i „Ścieżki”. W projekcie jest zawsze jeden m
 Dalej w paczkach, w kolejności od największego pożytku przy frezowaniu w
 drewnie (jedna paczka = jedno wydanie):
 
-**Paczka 6 — Resztki i zgrubna**
-
-
 **Paczka 7 — Dwie strony i najwyższa jakość**
 
 - [ ] Obróbka 3D na stronie B (odwrócona płyta) — detale obrabiane z dwóch
