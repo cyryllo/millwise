@@ -766,7 +766,7 @@ fn spans_on_line(area: &[Vec<Vec2>], u: Vec2, v: Vec2, vv: f64) -> Vec<(f64, f64
 }
 
 /// Upraszczanie łamanej 3D (Douglas–Peucker), tolerancja w mm.
-fn simplify3(pts: &[P3], tol: f64) -> Vec<P3> {
+pub(crate) fn simplify3(pts: &[P3], tol: f64) -> Vec<P3> {
     if pts.len() < 3 {
         return pts.to_vec();
     }

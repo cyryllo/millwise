@@ -486,6 +486,7 @@ fn op_editor(ui: &mut egui::Ui, doc: &mut Document, i: usize, lib: &ToolLibrary,
     let n_contours = doc.ops[i].contours.len();
     let sel = doc.selected_indices();
     let material = doc.stock.material.clone();
+    let doc_has_model = doc.stock.model.is_some();
     let color = op_color(i);
 
     // --- nagłówek: rodzaj i nazwa ---
@@ -930,6 +931,15 @@ fn op_editor(ui: &mut egui::Ui, doc: &mut Document, i: usize, lib: &ToolLibrary,
             });
             ui.end_row();
             changed |= entry_ui(ui, &mut p.entry);
+            // po powierzchni modelu 3D (tylko gdy projekt ma model)
+            if doc_has_model || p.on_model {
+                ui_kit::label(ui, tr!("Po powierzchni modelu"));
+                changed |= ui
+                    .checkbox(&mut p.on_model, "")
+                    .on_hover_text(tr!("Głębokość liczona od powierzchni modelu 3D pod narzędziem — napis na łukowatej desce, wzór na kopule"))
+                    .changed();
+                ui.end_row();
+            }
         }
     });
 

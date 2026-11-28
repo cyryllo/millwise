@@ -210,11 +210,14 @@ pub enum EngraveSide {
 pub struct EngraveParams {
     pub entry: Entry,
     pub side: EngraveSide,
+    /// Po powierzchni modelu 3D: głębokość liczona od powierzchni modelu pod
+    /// narzędziem (napis na łukowatej desce, wzór na kopule), nie od góry półfabrykatu.
+    pub on_model: bool,
 }
 
 impl Default for EngraveParams {
     fn default() -> Self {
-        Self { entry: Entry::Plunge, side: EngraveSide::Center }
+        Self { entry: Entry::Plunge, side: EngraveSide::Center, on_model: false }
     }
 }
 
@@ -380,7 +383,7 @@ pub fn generate(op: &Operation, tool: &Tool, contours: &[Contour]) -> OpResult {
 
 /// Czy operacja obrabia model 3D (potrzebuje mapy wysokości).
 pub fn needs_model(kind: &OpKind) -> bool {
-    matches!(kind, OpKind::Rough3D(_) | OpKind::Finish3D(_))
+    matches!(kind, OpKind::Rough3D(_) | OpKind::Finish3D(_)) || matches!(kind, OpKind::Engrave(p) if p.on_model)
 }
 
 /// Jak `generate`, z modelem 3D dla operacji 3D.
@@ -403,6 +406,10 @@ pub fn generate_with_model(op: &Operation, tool: &Tool, contours: &[Contour], mo
         OpKind::Profile(p) => crate::profile::generate(&op.cut, p, tool, contours, &mut res),
         OpKind::Pocket(p) => crate::pocket::generate(&op.cut, p, tool, contours, &mut res),
         OpKind::Drill(p) => crate::drill::generate(&op.cut, p, tool, contours, &mut res),
+        OpKind::Engrave(p) if p.on_model => match model {
+            Some(m) => crate::engrave::on_surface(&op.cut, p, tool, contours, m, &mut res),
+            None => res.warnings.push(tr!("Grawer po powierzchni: brak modelu 3D — wczytaj plik STL albo zdjęcie").into()),
+        },
         OpKind::Engrave(p) => crate::engrave::generate(&op.cut, p, tool, contours, &mut res),
         OpKind::VCarve(p) => crate::vcarve::generate(&op.cut, p, tool, contours, &mut res),
         OpKind::Rough3D(p) => match model {

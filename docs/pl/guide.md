@@ -314,6 +314,7 @@ krzywych: po ich zmianie utwórz kształt od nowa.
 | **Wykańczająca — spiralna / promieniowa** | Jedna ciągła spirala od środka na zewnątrz albo przejścia od środka jak szprychy — do kopuł, mis i rozet. Środek to środek modelu albo zaznaczonych krzywych (np. okręgu wokół kopuły). |
 | **Tylko resztki** | Wykańczanie tylko tam, gdzie większe narzędzie (wybrane w operacji) nie sięgnęło: wąskie doliny i narożniki. **Resztki grubsze niż** pomija cienkie pozostałości. |
 | **Wycięcie** | Profil zewnętrzny po sylwetce modelu, z mostkami — wycina detal z półfabrykatu. |
+| **Grawer po powierzchni** | Operacja **Grawer** z 2D z zaznaczonym **Po powierzchni modelu**: napis albo wzór z rysunku frezowany na stałej głębokości pod powierzchnią modelu — na łukowatej desce, kopule albo płaskorzeźbie. |
 
 Każdą wykańczającą można ograniczyć do zakresu **nachylenia**: np. 0–2°
 (**Tylko płaskie**) obrabia same poziome miejsca — przydatne z frezem płaskim

@@ -6,6 +6,16 @@ Version numbers:
 - the **second number** goes up with every release that adds features;
 - the **third number** goes up for releases that only fix bugs.
 
+## Unreleased
+
+### Added
+
+- **Engraving on the 3D surface**: the engraving operation has an „On the
+  model surface” option (shown when the project has a 3D model). The depth
+  is then measured from the surface of the model under the tool, so
+  lettering or a pattern from the 2D drawing follows a curved board, a dome
+  or a relief; step down works as usual.
+
 ## 0.8.1 (2026-11-18)
 
 ### Fixed

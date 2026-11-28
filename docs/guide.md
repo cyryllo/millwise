@@ -317,6 +317,7 @@ after changing them, make the shape again.
 | **Finishing — Spiral / Radial** | One continuous spiral from the centre outwards, or passes from the centre like spokes — for domes, bowls and rosettes. The centre is the middle of the model, or of the selected curves (e.g. a circle around a dome). |
 | **Rest only** | Finishing only where a larger tool (chosen in the operation) could not reach: narrow valleys and corners. **Rest thicker than** skips thin leftovers. |
 | **Cut-out** | An outside profile along the silhouette of the model, with tabs, to cut the part out of the stock. |
+| **Engraving on the surface** | The 2D **Engraving** operation with **On the model surface** ticked: lettering or a pattern from the drawing cut at a constant depth below the surface of the model — on a curved board, a dome or a relief. |
 
 Every finishing operation can be limited to a **slope** range: e.g. 0–2°
 (**Flat only**) machines just the horizontal places — handy with a flat

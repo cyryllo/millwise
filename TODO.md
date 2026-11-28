@@ -20,7 +20,8 @@ weszło do programu, jest w [CHANGELOG.md](CHANGELOG.md) i w historii gita.
 
 Jest: model STL w półfabrykacie (zakładka „Model 3D”), krzywe z modelu,
 zgrubna warstwami Z, wykańczająca równoległa, warstwicowa, łączona,
-spiralna i promieniowa (z zakresem nachylenia), resztki, wycięcie
+spiralna i promieniowa (z zakresem nachylenia), resztki, grawer po powierzchni
+modelu, wycięcie
 po sylwetce, frezy kulowe stożkowe, płaskorzeźba ze zdjęcia, kształt 3D z
 krzywych 2D, symulacja na GPU i „Ścieżki”. W projekcie jest zawsze jeden model
 3D (decyzja: tak najprościej); kilka elementów — tylko w 2D. Szczegóły w
@@ -28,12 +29,6 @@ krzywych 2D, symulacja na GPU i „Ścieżki”. W projekcie jest zawsze jeden m
 
 Dalej w paczkach, w kolejności od największego pożytku przy frezowaniu w
 drewnie (jedna paczka = jedno wydanie):
-
-**Paczka 4 — Grawer na powierzchni 3D**
-
-- [ ] Rzutowanie krzywych na model: napis albo wzór z widoku 2D frezowany po
-      powierzchni na stałej głębokości pod nią (napis na łukowatej desce, wzór
-      na kopule).
 
 **Paczka 5 — Bezpieczeństwo**
 
