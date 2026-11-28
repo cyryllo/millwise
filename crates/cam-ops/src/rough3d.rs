@@ -304,6 +304,30 @@ mod tests {
     }
 
     #[test]
+    fn hsm_roughing_clears_around_the_model_without_touching_it() {
+        let h = stepped();
+        let tool = Tool { diameter: 6.0, ..Default::default() };
+        let stock = Aabb2 { min: Vec2::new(-5.0, -5.0), max: Vec2::new(45.0, 35.0) };
+        let m = ModelInput { heights: &h, stock, ref_tool: None };
+        let a = 0.5;
+        let mut op = rough_op(a);
+        op.kind = OpKind::Rough3D(Rough3DParams { allowance: a, strategy: PocketStrategy::Adaptive, stepover: 0.2, ..Default::default() });
+        let res = generate_with_model(&op, &tool, &[], Some(&m));
+        assert!(res.warnings.is_empty(), "{:?}", res.warnings);
+        let pts = feed_points(&res.toolpath);
+        assert!(pts.len() > 100);
+        let prof = ToolProfile::of(&tool);
+        for &(p, z) in &pts {
+            if let Some(zm) = h.drop_tool(p, &prof, a - h.cell) {
+                assert!(z >= zm - 1e-6, "wcięcie w ({:.2}, {:.2}): z = {z:.3}, dopuszczalne {zm:.3}", p.x, p.y);
+            }
+        }
+        let near = |x: f64, y: f64, zz: f64| pts.iter().any(|(p, z)| p.distance(Vec2::new(x, y)) < 2.0 && (z - zz).abs() < 1e-6);
+        assert!(near(-5.0, 15.0, -10.0), "obok płyty do dna");
+        assert!(near(5.0, 5.0, -4.5), "półka na −4,5");
+    }
+
+    #[test]
     fn photo_terraces_do_not_multiply_levels() {
         // łagodny spadek z Z −1 do −5 schodkami co 0,02 mm (jak odcienie szarości
         // płaskorzeźby): każdy schodek 0,5 mm szeroki (większy niż przekrój freza 3 mm)

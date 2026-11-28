@@ -32,8 +32,6 @@ drewnie (jedna paczka = jedno wydanie):
 
 **Paczka 6 — Resztki i zgrubna**
 
-- [ ] Zgrubna HSM 3D: stałe obciążenie frezu w każdej warstwie (szybciej i
-      bezpieczniej w twardym drewnie).
 
 **Paczka 7 — Dwie strony i najwyższa jakość**
 

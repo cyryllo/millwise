@@ -264,13 +264,12 @@ pub(crate) fn plan(polys: &[Vec<Vec2>], p: &PocketParams, tool: &Tool, stock: f6
         if pts.len() >= 2 || helix.is_some() {
             chains.push(Chain { helix, pts: simplify(&pts, c * 0.5) });
             linked.push(link);
-        } else {
-            // nic się nie dało zebrać z tego miejsca — nie wracać tu
-            if let Some((i, j)) = g.cell(start) {
-                clear(&mut mat, i, j, r + c);
-            }
+            // tylko po wykonanym ciągu: przejście do następnego liczy się od jego końca
+            pos = Some(p_cur);
+        } else if let Some((i, j)) = g.cell(start) {
+            // nic się nie dało zebrać z tego miejsca — nie wracać tu (frez tu nie dojechał)
+            clear(&mut mat, i, j, r + c);
         }
-        pos = Some(p_cur);
     }
     (!chains.is_empty()).then_some(Plan { chains, linked })
 }
