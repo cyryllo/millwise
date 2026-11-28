@@ -22,7 +22,7 @@ description: "Millwise to darmowy program CAM do 3-osiowych frezarek CNC. Z rysu
   <a class="button" href="{{ site.repo }}">Kod źródłowy</a>
 </div>
 
-<div class="notice"><strong>Wczesna faza rozwoju (wersja 0.8).</strong> Millwise zmienia się z dnia na dzień. Pierwsze próby G-code na prawdziwej frezarce (FluidNC) przebiegły dobrze, ale dokładność wymiarów nie była jeszcze mierzona, a obróbka 3D nie była sprawdzana na maszynie. Zawsze sprawdzaj G-code przed uruchomieniem — używasz programu na własną odpowiedzialność.</div>
+<div class="notice"><strong>Wczesna faza rozwoju (wersja 0.9).</strong> Millwise zmienia się z dnia na dzień. Pierwsze próby G-code na prawdziwej frezarce (FluidNC) przebiegły dobrze, ale dokładność wymiarów nie była jeszcze mierzona, a obróbka 3D nie była sprawdzana na maszynie. Zawsze sprawdzaj G-code przed uruchomieniem — używasz programu na własną odpowiedzialność.</div>
 
 <div class="shot"><a href="{{ img }}main.png"><img src="{{ img }}main.png" alt="Główne okno Millwise: operacje po lewej, rysunek ze ścieżkami pośrodku, maszyna i półfabrykat po prawej"></a></div>
 
@@ -31,7 +31,7 @@ description: "Millwise to darmowy program CAM do 3-osiowych frezarek CNC. Z rysu
 <div class="stats">
   <div><strong>5</strong><span>operacji 2D: profil, kieszeń, wiercenie, grawer, V-carving</span></div>
   <div><strong>3</strong><span>sposoby na model 3D: plik STL, zdjęcie, kształt z krzywych</span></div>
-  <div><strong>5</strong><span>strategii wykańczania 3D: równoległa, warstwicowa, łączona, spiralna, promieniowa</span></div>
+  <div><strong>7</strong><span>strategii wykańczania 3D: równoległa, warstwicowa, łączona, spiralna, promieniowa, stały grzbiet, ołówkowa</span></div>
   <div><strong>7</strong><span>rodzajów frezów, 16 narzędzi w zestawie podstawowym</span></div>
   <div><strong>GPU</strong><span>symulacja materiału na karcie graficznej</span></div>
   <div><strong>3</strong><span>sterowniki: GRBL, FluidNC, LinuxCNC</span></div>
@@ -59,10 +59,11 @@ description: "Millwise to darmowy program CAM do 3-osiowych frezarek CNC. Z rysu
     <h3>Obróbka 3D</h3>
     <ul>
       <li>Otwórz plik STL: model trafia do półfabrykatu (jednostki, skala, obroty o 90°, naddatek nad modelem) i ma własną zakładkę <strong>Model 3D</strong>.</li>
-      <li><strong>Zgrubna</strong> warstwami Z wokół modelu, z dodatkowymi warstwami tuż nad płaskimi miejscami.</li>
-      <li><strong>Wykańczająca</strong> przejściami równoległymi, <strong>warstwicowa</strong> na strome ściany, <strong>łączona</strong> (obie w jednej operacji), <strong>spiralna</strong> albo <strong>promieniowa</strong> do kopuł i rozet; w razie potrzeby ograniczona do zakresu nachylenia; <strong>tylko resztki</strong> — tam, gdzie większy frez nie sięgnął.</li>
+      <li><strong>Zgrubna</strong> warstwami Z wokół modelu, z dodatkowymi warstwami tuż nad płaskimi miejscami; także HSM (stałe opasanie) i <strong>resztki</strong> tylko tam, gdzie większy frez się nie zmieścił.</li>
+      <li><strong>Wykańczająca</strong> przejściami równoległymi, <strong>warstwicowa</strong> na strome ściany, <strong>łączona</strong> (obie w jednej operacji), <strong>spiralna</strong> albo <strong>promieniowa</strong> do kopuł i rozet, <strong>o stałym grzbiecie</strong> (przejścia w stałej odległości po powierzchni); w razie potrzeby ograniczona do zakresu nachylenia; <strong>ołówkowa</strong> wzdłuż wklęsłych narożników i dolin; <strong>tylko resztki</strong> — tam, gdzie większy frez nie sięgnął.</li>
+      <li><strong>Grawer po powierzchni</strong> modelu i obróbka 3D na <strong>stronie B</strong> w projektach dwustronnych.</li>
       <li><strong>Wycięcie</strong> detalu po sylwetce modelu z mostkami; sylwetka i obrys na dowolnej wysokości także jako krzywe do operacji 2D.</li>
-      <li>Ostrzeżenie o podcięciach; ścieżki 3D liczą się w tle, a okno cały czas działa.</li>
+      <li>Ostrzeżenia o podcięciach i o ocieraniu chwytu freza o model; ścieżki 3D liczą się w tle, a okno cały czas działa.</li>
     </ul>
   </div>
 </div>
@@ -170,11 +171,10 @@ chmod +x Millwise-*-x86_64.AppImage
 
 ## Stan projektu
 
-**Millwise 0.8 to wczesna wersja testowa.** Robi już obróbkę 2D i 3D, ale
+**Millwise 0.9 to wczesna wersja testowa.** Robi już obróbkę 2D i 3D, ale
 zmienia się z dnia na dzień i nie była jeszcze dość testowana na prawdziwych
-maszynach. W planach: grawer na powierzchniach 3D, ostrzeżenie o ocieraniu
-uchwytu narzędzia o materiał, przejście ołówkowe i ponowna zgrubna, nesting
-detali 2D na płycie. Zobacz
+maszynach. W planach: nesting detali 2D na płycie, paczka .deb i
+sprawdzanie aktualizacji. Zobacz
 [listę zmian]({{ site.repo }}/blob/main/CHANGELOG.md) i
 [plany]({{ site.repo }}/blob/main/TODO.md).
 

@@ -3,7 +3,7 @@
 **English:** [README.md](README.md) · **Zmiany:** [CHANGELOG.md](CHANGELOG.md) · **Dla programistów:** [DEVELOPMENT.md](DEVELOPMENT.md)
 
 > **Wczesny etap rozwoju — wersja testowa.** Millwise jest na wczesnym etapie
-> (wersja 0.8.1) i zmienia się codziennie. Pierwsze próby jego G-code na
+> (wersja 0.9.0) i zmienia się codziennie. Pierwsze próby jego G-code na
 > prawdziwej frezarce (sterownik FluidNC) przebiegły dobrze, ale wymiary nie
 > były jeszcze mierzone, LinuxCNC nie był sprawdzany na maszynie, a obróbka 3D
 > nie była sprawdzana na maszynie. Zawsze sprawdzaj G-code przed
@@ -20,7 +20,7 @@ polsku i po angielsku.
 
 ![Główne okno Millwise](docs/screenshot.png)
 
-## Co potrafi (0.8.1)
+## Co potrafi (0.9.0)
 
 - **Import DXF:** linie, łuki, okręgi, polilinie z łukami, splajny, elipsy i
   bloki; luźne elementy są łączone w kontury, cale przeliczane na milimetry.
@@ -36,20 +36,25 @@ polsku i po angielsku.
   - **Uszka w narożnikach** profili wewnętrznych i kieszeni — kwadratowe
     elementy wchodzą do końca.
   - **Wiercenie:** pojedyncze, z wycofaniem albo frezowanie otworu po helisie.
-  - **Grawer** po linii, z lewej albo z prawej strony linii, z rampą.
+  - **Grawer** po linii, z lewej albo z prawej strony linii, z rampą — także
+    po powierzchni modelu 3D (łukowata deska, kopuła, płaskorzeźba).
   - **V-carving:** frez V, głębokość wynika z szerokości kształtu.
 - **Obróbka 3D modeli STL:** model w półfabrykacie (jednostki, skala,
   obroty o 90°, naddatek nad modelem), z własną zakładką „Model 3D”.
   - **Zgrubna** warstwami Z wokół modelu, z dodatkowymi warstwami nad
-    płaskimi miejscami.
+    płaskimi miejscami, także HSM (stałe opasanie) i **resztki** tylko tam,
+    gdzie większy frez się nie zmieścił.
   - **Wykańczająca** równoległa, warstwicowa (stałe wysokości — strome
     ściany), **łączona** (warstwice na stromym, równoległa na łagodnym),
-    **spiralna** albo **promieniowa**,
-    z ograniczeniem do zakresu nachylenia (np. tylko płaskie miejsca), oraz
-    **resztki** tylko tam, gdzie większy frez nie sięgnął.
+    **spiralna**, **promieniowa** albo **o stałym grzbiecie** (przejścia w
+    stałej odległości po powierzchni), z ograniczeniem do zakresu nachylenia
+    (np. tylko płaskie miejsca), **ołówkowa** wzdłuż wklęsłych narożników i
+    dolin oraz **resztki** tylko tam, gdzie większy frez nie sięgnął.
   - **Wycięcie** po sylwetce modelu z mostkami; sylwetka i obrys na dowolnej
     wysokości także jako krzywe do operacji 2D.
-  - Ostrzeżenie o podcięciach; ścieżki 3D liczą się w tle.
+  - Obróbka 3D na stronie B w projektach dwustronnych (spód modelu).
+  - Ostrzeżenia o podcięciach i o ocieraniu chwytu freza o model; ścieżki
+    3D liczą się w tle.
 - **Kształt 3D z krzywych:** zaznaczone zamknięte krzywe (napis, logo)
   stają się wypukłym modelem — z krawędzią płaską, zaokrągloną, skośną albo
   kopułą, albo wklęsłym.
@@ -92,9 +97,8 @@ polsku i po angielsku.
 
 ## Plany
 
-Grawer na powierzchniach 3D, ostrzeżenie o ocieraniu uchwytu narzędzia o
-materiał, przejście ołówkowe i ponowna zgrubna, obróbka 3D na stronie B,
-nesting detali 2D na płycie, paczki dla Linuksa. Szczegóły w
+Nesting detali 2D na płycie, paczka .deb, sprawdzanie aktualizacji i próby
+G-code na kolejnych maszynach. Szczegóły w
 [TODO.md](TODO.md) i w CHANGELOG.
 
 ## Pobieranie (Linux)
@@ -104,8 +108,8 @@ Na stronie [Releases](https://github.com/cyryllo/millwise/releases) jest
 22.04 lub nowszym i innych dystrybucjach z tego okresu.
 
 ```sh
-chmod +x Millwise-0.8.1-x86_64.AppImage
-./Millwise-0.8.1-x86_64.AppImage
+chmod +x Millwise-0.9.0-x86_64.AppImage
+./Millwise-0.9.0-x86_64.AppImage
 ```
 
 Na kartach NVIDIA i wtedy, gdy domyślna grafika nie otwiera okna, Millwise sam

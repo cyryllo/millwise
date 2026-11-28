@@ -3,7 +3,7 @@
 **Po polsku:** [README_pl.md](README_pl.md) · **Changes:** [CHANGELOG.md](CHANGELOG.md) · **For developers:** [DEVELOPMENT.md](DEVELOPMENT.md)
 
 > **Early development — a test version.** Millwise is at an early stage
-> (version 0.8.1) and changes every day. First runs of its G-code on a real
+> (version 0.9.0) and changes every day. First runs of its G-code on a real
 > router (FluidNC controller) went well, but the dimensions have not been
 > measured yet, LinuxCNC has not been tried on a machine and the 3D machining
 > has not been checked on a machine. Always check the G-code before running
@@ -20,7 +20,7 @@ Polish and English.
 
 ![Millwise main window](docs/screenshot.png)
 
-## What it does (0.8.1)
+## What it does (0.9.0)
 
 - **DXF import:** lines, arcs, circles, polylines with arcs, splines,
   ellipses and blocks; loose pieces are joined into contours, inches are
@@ -38,21 +38,27 @@ Polish and English.
     fit.
   - **Drilling:** single, peck, or helical hole milling.
   - **Engraving** on the line, on its left or on its right, with a ramp
-    entry.
+    entry — also on the surface of a 3D model (a curved board, a dome, a
+    relief).
   - **V-carving:** a V cutter with the depth following the width of the
     shape.
 - **3D machining of STL models:** the model sits in the stock (units, scale,
   90° rotations, stock left above it) and has its own „3D model” tab.
   - **Roughing** in Z levels around the model, with extra levels above flat
-    areas.
+    areas, also HSM (constant engagement) and **rest roughing** only where a
+    bigger tool did not fit.
   - **Finishing** with parallel passes, waterlines (constant heights, for
     steep walls), **combined** (waterlines on steep places, parallel
-    passes on gentle ones), **spiral** or **radial**, limited to a slope range if needed (e.g. flat
-    places only), and **rest finishing** only where a bigger tool could not
-    reach.
+    passes on gentle ones), **spiral**, **radial** or **constant scallop**
+    (passes at a constant distance on the surface), limited to a slope range
+    if needed (e.g. flat places only), **pencil** along inner corners and
+    valleys, and **rest finishing** only where a bigger tool could not reach.
   - **Cut-out** along the model silhouette with tabs; silhouette and outline
     at any height also as curves for 2D operations.
-  - Undercut warning; 3D toolpaths are computed in the background.
+  - 3D machining on side B of a two-sided project (the bottom of the
+    model).
+  - Warnings about undercuts and about the tool shank rubbing the model;
+    3D toolpaths are computed in the background.
 - **3D shape from curves:** selected closed curves (lettering, a logo)
   become a raised model — flat, rounded, bevelled or domed edges, or
   recessed.
@@ -93,9 +99,8 @@ Polish and English.
 
 ## Planned
 
-Engraving on 3D surfaces, a warning when the tool holder would rub the
-material, pencil and rest roughing, 3D machining on side B, nesting of 2D
-parts on the sheet, Linux packages. See [TODO.md](TODO.md) (in Polish) and
+Nesting of 2D parts on the sheet, a .deb package, checking for updates, and
+tests of the G-code on more machines. See [TODO.md](TODO.md) (in Polish) and
 the changelog.
 
 ## Download (Linux)
@@ -105,8 +110,8 @@ The [Releases](https://github.com/cyryllo/millwise/releases) page has an
 Ubuntu 22.04 or newer and other distributions of that age.
 
 ```sh
-chmod +x Millwise-0.8.1-x86_64.AppImage
-./Millwise-0.8.1-x86_64.AppImage
+chmod +x Millwise-0.9.0-x86_64.AppImage
+./Millwise-0.9.0-x86_64.AppImage
 ```
 
 Millwise chooses OpenGL by itself on NVIDIA cards and when the default

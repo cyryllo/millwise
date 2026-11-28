@@ -22,7 +22,7 @@ description: "Millwise is free CAM software for 3-axis CNC routers and mills. Fr
   <a class="button" href="{{ site.repo }}">Source code</a>
 </div>
 
-<div class="notice"><strong>Early development (version 0.8).</strong> Millwise changes every day. The first G-code runs on a real router (FluidNC) went well, but the dimensions have not been measured yet and the 3D machining has not been checked on a machine. Always check the G-code before you run it, and use the program at your own risk.</div>
+<div class="notice"><strong>Early development (version 0.9).</strong> Millwise changes every day. The first G-code runs on a real router (FluidNC) went well, but the dimensions have not been measured yet and the 3D machining has not been checked on a machine. Always check the G-code before you run it, and use the program at your own risk.</div>
 
 <div class="shot"><a href="{{ img }}main.png"><img src="{{ img }}main.png" alt="Millwise main window: operations on the left, the drawing with toolpaths in the middle, the machine and stock on the right"></a></div>
 
@@ -31,7 +31,7 @@ description: "Millwise is free CAM software for 3-axis CNC routers and mills. Fr
 <div class="stats">
   <div><strong>5</strong><span>2D operations: profile, pocket, drilling, engraving, V-carving</span></div>
   <div><strong>3</strong><span>ways to a 3D model: STL file, photo, shape from curves</span></div>
-  <div><strong>5</strong><span>3D finishing strategies: parallel, waterline, combined, spiral, radial</span></div>
+  <div><strong>7</strong><span>3D finishing strategies: parallel, waterline, combined, spiral, radial, constant scallop, pencil</span></div>
   <div><strong>7</strong><span>tool types, 16 tools in the basic set</span></div>
   <div><strong>GPU</strong><span>material simulation on the graphics card</span></div>
   <div><strong>3</strong><span>controllers: GRBL, FluidNC, LinuxCNC</span></div>
@@ -59,10 +59,11 @@ description: "Millwise is free CAM software for 3-axis CNC routers and mills. Fr
     <h3>3D machining</h3>
     <ul>
       <li>Open an STL file: the model sits in the stock (units, scale, 90° rotations, stock left above it) and has its own <strong>3D model</strong> tab.</li>
-      <li><strong>Roughing</strong> in Z levels around the model, with extra levels just above flat areas.</li>
-      <li><strong>Finishing</strong> with parallel passes, <strong>waterlines</strong> for steep walls, <strong>combined</strong> (both in one operation), <strong>spiral</strong> or <strong>radial</strong> for domes and rosettes; limited to a slope range if needed; <strong>rest finishing</strong> only where a bigger cutter could not reach.</li>
+      <li><strong>Roughing</strong> in Z levels around the model, with extra levels just above flat areas; also HSM (constant engagement) and <strong>rest roughing</strong> only where a bigger cutter did not fit.</li>
+      <li><strong>Finishing</strong> with parallel passes, <strong>waterlines</strong> for steep walls, <strong>combined</strong> (both in one operation), <strong>spiral</strong> or <strong>radial</strong> for domes and rosettes, <strong>constant scallop</strong> (passes at a constant distance on the surface); limited to a slope range if needed; <strong>pencil</strong> along inner corners and valleys; <strong>rest finishing</strong> only where a bigger cutter could not reach.</li>
+      <li><strong>Engraving on the surface</strong> of the model, and 3D machining on <strong>side B</strong> of a two-sided project.</li>
       <li><strong>Cut-out</strong> along the model silhouette with tabs; the silhouette and the outline at any height also as curves for 2D operations.</li>
-      <li>Undercut warning; 3D toolpaths are computed in the background, the window keeps working.</li>
+      <li>Warnings about undercuts and about the tool shank rubbing the model; 3D toolpaths are computed in the background, the window keeps working.</li>
     </ul>
   </div>
 </div>
@@ -170,11 +171,10 @@ chmod +x Millwise-*-x86_64.AppImage
 
 ## Status
 
-**Millwise 0.8 is an early test version.** It already does 2D and 3D
+**Millwise 0.9 is an early test version.** It already does 2D and 3D
 machining, but it changes every day and has not been tested enough on real
-machines. Planned next: engraving on 3D surfaces, a warning when the tool
-holder would rub the material, pencil and rest roughing, nesting of 2D
-parts on the sheet. See the
+machines. Planned next: nesting of 2D parts on the sheet, a .deb package
+and checking for updates. See the
 [changes]({{ site.repo }}/blob/main/CHANGELOG.md) and the
 [to-do list]({{ site.repo }}/blob/main/TODO.md) (in Polish).
 
