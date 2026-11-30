@@ -4,14 +4,22 @@
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0-or-later</project_license>
   <name>Millwise</name>
-  <summary>CAM for 3-axis CNC routers: DXF to G-code</summary>
+  <summary>CAM for 3-axis CNC routers: DXF, STL and photos to G-code</summary>
   <description>
-    <p>Millwise turns DXF drawings into toolpaths and writes G-code for GRBL, FluidNC and LinuxCNC.
-    Early development: not ready for running a machine yet.</p>
+    <p>Millwise turns DXF drawings, STL models and photos (as reliefs) into toolpaths and
+    writes G-code for GRBL, FluidNC and LinuxCNC: profiles, pockets (also HSM), drilling,
+    engraving, V-carving, 3D roughing and finishing and two-sided machining, with a
+    material removal simulation. The user interface is in English and Polish.</p>
+    <p>Early test version: always check the G-code before running it.</p>
   </description>
   <launchable type="desktop-id">millwise.desktop</launchable>
-  <url type="homepage">https://github.com/cyryllo/millwise</url>
+  <url type="homepage">https://cyryllo.github.io/millwise/</url>
+  <url type="vcs-browser">https://github.com/cyryllo/millwise</url>
+  <developer id="io.github.cyryllo">
+    <name>Cyryl Sochacki</name>
+  </developer>
   <releases>
-    <release version="@VERSION@"/>
+    <release version="@VERSION@" date="@DATE@"/>
   </releases>
+  <content_rating type="oars-1.1"/>
 </component>

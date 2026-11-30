@@ -134,9 +134,14 @@ description: "Millwise to darmowy program CAM do 3-osiowych frezarek CNC. Z rysu
 
 <h2 id="pobierz">Pobierz</h2>
 
-<p>Za darmo, bez konta i bez instalacji. W <a href="{{ site.repo }}/releases/latest">najnowszym wydaniu</a> jest AppImage dla Linuksa:</p>
+<p>Za darmo i bez konta. Na Debianie i Ubuntu zainstalujesz go z repozytorium APT; w <a href="{{ site.repo }}/releases/latest">najnowszym wydaniu</a> jest też AppImage i plik .deb.</p>
 
 <div class="platforms">
+  <div class="platform">
+    <h3>Debian, Ubuntu <span class="tag">APT</span></h3>
+    <p><code>sudo apt install millwise</code></p>
+    <p>Z repozytorium <a href="https://deb.cyryllo.pl">deb.cyryllo.pl</a> (polecenia niżej). Kolejne wersje przychodzą ze zwykłą aktualizacją systemu.</p>
+  </div>
   <div class="platform">
     <h3>Linux <span class="tag">x86_64</span></h3>
     <p><code>Millwise-…-x86_64.AppImage</code></p>
@@ -149,6 +154,14 @@ description: "Millwise to darmowy program CAM do 3-osiowych frezarek CNC. Z rysu
 </div>
 
 ```sh
+# repozytorium APT (Debian, Ubuntu i pochodne)
+curl -fsSLo /tmp/cyryllo-archive-keyring.deb https://deb.cyryllo.pl/cyryllo-archive-keyring.deb
+sudo apt install /tmp/cyryllo-archive-keyring.deb
+sudo apt update && sudo apt install millwise
+```
+
+```sh
+# AppImage
 chmod +x Millwise-*-x86_64.AppImage
 ./Millwise-*-x86_64.AppImage
 ```

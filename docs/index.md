@@ -134,9 +134,14 @@ description: "Millwise is free CAM software for 3-axis CNC routers and mills. Fr
 
 <h2 id="download">Download</h2>
 
-<p>Free, no account, nothing to install. The <a href="{{ site.repo }}/releases/latest">latest release</a> has an AppImage for Linux:</p>
+<p>Free, no account. On Debian and Ubuntu install it from the APT repository; the <a href="{{ site.repo }}/releases/latest">latest release</a> also has an AppImage and a .deb file.</p>
 
 <div class="platforms">
+  <div class="platform">
+    <h3>Debian, Ubuntu <span class="tag">APT</span></h3>
+    <p><code>sudo apt install millwise</code></p>
+    <p>From the <a href="https://deb.cyryllo.pl">deb.cyryllo.pl</a> repository (commands below). Updates arrive with regular system updates.</p>
+  </div>
   <div class="platform">
     <h3>Linux <span class="tag">x86_64</span></h3>
     <p><code>Millwise-…-x86_64.AppImage</code></p>
@@ -149,6 +154,14 @@ description: "Millwise is free CAM software for 3-axis CNC routers and mills. Fr
 </div>
 
 ```sh
+# APT repository (Debian, Ubuntu and derivatives)
+curl -fsSLo /tmp/cyryllo-archive-keyring.deb https://deb.cyryllo.pl/cyryllo-archive-keyring.deb
+sudo apt install /tmp/cyryllo-archive-keyring.deb
+sudo apt update && sudo apt install millwise
+```
+
+```sh
+# AppImage
 chmod +x Millwise-*-x86_64.AppImage
 ./Millwise-*-x86_64.AppImage
 ```

@@ -6,7 +6,16 @@ Version numbers:
 - the **second number** goes up with every release that adds features;
 - the **third number** goes up for releases that only fix bugs.
 
-## Unreleased
+## 0.9.1 (2026-11-30)
+
+### Added
+
+- **Debian / Ubuntu package and APT repository.** Millwise is now also a
+  `.deb` package (attached to every release next to the AppImage) and can be
+  installed from the APT repository https://deb.cyryllo.pl with
+  `sudo apt install millwise` — later versions then arrive with regular
+  system updates. The package works on Debian 12 / 13, Ubuntu 22.04 and
+  newer.
 
 ### Fixed
 

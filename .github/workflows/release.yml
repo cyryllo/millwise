@@ -1,6 +1,8 @@
-# Wydanie: po wypchnięciu tagu vX.Y.Z GitHub buduje AppImage dla Linuksa i
-# publikuje wydanie (pre-release) z opisem z packaging/release-notes/X.Y.Z.md
-# i sumą kontrolną.
+# Wydanie: po wypchnięciu tagu vX.Y.Z GitHub buduje AppImage i paczkę .deb dla
+# Linuksa, sprawdza instalację paczki na Debianie 12 / 13 i Ubuntu 22.04 i
+# publikuje wydanie (jako najnowsze) z opisem z packaging/release-notes/X.Y.Z.md
+# i sumami kontrolnymi. Paczkę do repozytorium deb.cyryllo.pl wysyła potem
+# właściciel na swoim komputerze (klucz podpisu jest tylko tam).
 #
 # Program jest kompilowany w kontenerze Ubuntu 22.04 (glibc 2.35) — tak jak
 # lokalnie packaging/linux/build-appimage-docker.sh — żeby działał także na
@@ -59,26 +61,55 @@ jobs:
           # opis wydania: z repozytorium + suma kontrolna zbudowanego pliku
           cp "packaging/release-notes/$VERSION.md" dist/notes.md
           printf '\nSHA-256 `Millwise-%s-x86_64.AppImage`:\n`%s`\n' "$VERSION" "$(sha256sum "$OUT" | cut -d' ' -f1)" >> dist/notes.md
+      - name: Paczka .deb
+        run: |
+          sh packaging/linux/build-deb.sh target/release/millwise
+          DEB="dist/millwise_${VERSION}_amd64.deb"
+          dpkg-deb -I "$DEB"
+          dpkg-deb -c "$DEB"
+          printf '\nSHA-256 `millwise_%s_amd64.deb`:\n`%s`\n' "$VERSION" "$(sha256sum "$DEB" | cut -d' ' -f1)" >> dist/notes.md
       - uses: actions/upload-artifact@v4
         with:
           name: appimage
           path: |
             dist/Millwise-*-x86_64.AppImage
+            dist/millwise_*_amd64.deb
             dist/notes.md
+
+  deb-test:
+    name: Instalacja .deb (${{ matrix.image }})
+    needs: appimage
+    runs-on: ubuntu-latest
+    container: ${{ matrix.image }}
+    strategy:
+      matrix:
+        image: ["debian:12", "debian:13", "ubuntu:22.04"]
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: appimage
+          path: dist
+      - name: Instalacja i uruchomienie
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ./dist/millwise_*_amd64.deb
+          millwise --version
+          test -f /usr/share/applications/millwise.desktop
+          test -f /usr/share/icons/hicolor/256x256/apps/millwise.png
 
   release:
     name: Wydanie na GitHubie
-    needs: appimage
+    needs: [appimage, deb-test]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
         with:
           name: appimage
           path: dist
-      - name: Publikacja (pre-release)
+      - name: Publikacja
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           V="${GITHUB_REF_NAME#v}"
-          gh release create "$GITHUB_REF_NAME" "dist/Millwise-$V-x86_64.AppImage" \
+          gh release create "$GITHUB_REF_NAME" "dist/Millwise-$V-x86_64.AppImage" "dist/millwise_${V}_amd64.deb" \
             --repo "$GITHUB_REPOSITORY" --latest --title "Millwise $V" --notes-file dist/notes.md

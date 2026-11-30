@@ -32,7 +32,18 @@ więc w nowszych wersjach niektóre szczegóły mogą wyglądać trochę inaczej
 
 <h2 id="instalacja">1. Instalacja i pierwsze uruchomienie</h2>
 
-Pobierz `Millwise-…-x86_64.AppImage` z
+Na Debianie, Ubuntu i pochodnych najprościej z repozytorium APT — kolejne
+wersje przychodzą wtedy ze zwykłą aktualizacją systemu:
+
+```sh
+curl -fsSLo /tmp/cyryllo-archive-keyring.deb https://deb.cyryllo.pl/cyryllo-archive-keyring.deb
+sudo apt install /tmp/cyryllo-archive-keyring.deb
+sudo apt update && sudo apt install millwise
+```
+
+Potem uruchom Millwise z menu programów albo poleceniem `millwise`.
+
+Albo pobierz `Millwise-…-x86_64.AppImage` z
 [najnowszego wydania]({{ site.repo }}/releases/latest). To jeden plik, nic nie
 trzeba instalować:
 
@@ -41,7 +52,7 @@ chmod +x Millwise-*-x86_64.AppImage
 ./Millwise-*-x86_64.AppImage
 ```
 
-Można też od razu podać plik do otwarcia: `./Millwise-*.AppImage detal.dxf`.
+Można też od razu podać plik do otwarcia: `millwise detal.dxf` (albo `./Millwise-*.AppImage detal.dxf`).
 
 - **Grafika.** Millwise rysuje kartą graficzną. Na kartach NVIDIA i wtedy,
   gdy domyślna grafika zawiedzie, sam przełącza się na OpenGL. Możesz wybrać

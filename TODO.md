@@ -52,11 +52,4 @@ krzywych 2D, symulacja na GPU i „Ścieżki”. W projekcie jest zawsze jeden m
 
 **Paczki i program**
 
-- [ ] **Paczka .deb budowana na GitHubie przy wydaniu** — w tym samym
-      workflow co AppImage (`.github/workflows/release.yml`), dołączana do
-      wydania obok AppImage. Program potrzebuje tylko glibc (libc, libm,
-      libgcc_s); grafika (Vulkan / OpenGL) i okna (X11 / Wayland) są
-      ładowane w trakcie działania — jako zalecane zależności (Recommends).
-      Do paczki: program, plik `.desktop`, ikony, metadane AppStream, licencja.
-      Do ustalenia: adres w polu „Maintainer”.
 - [ ] Sprawdzanie aktualizacji.

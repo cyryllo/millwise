@@ -33,7 +33,7 @@ for s in 16 32 48 64 128 256 512; do
 done
 cp "$ROOT/assets/icon/millwise-256.png" "$APPDIR/millwise.png"
 cp "$ROOT/assets/icon/millwise-256.png" "$APPDIR/.DirIcon"
-sed "s/@VERSION@/$VERSION/" "$ROOT/packaging/linux/io.github.cyryllo.millwise.metainfo.xml" \
+sed -e "s/@VERSION@/$VERSION/" -e "s/@DATE@/$(date -u +%F)/" "$ROOT/packaging/linux/io.github.cyryllo.millwise.metainfo.xml" \
     > "$APPDIR/usr/share/metainfo/io.github.cyryllo.millwise.appdata.xml"
 cat > "$APPDIR/AppRun" <<'RUN'
 #!/bin/sh

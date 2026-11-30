@@ -89,6 +89,22 @@ would not start on older ones. The script builds from a clean copy of the commit
 checked with `--version`. `packaging/linux/build-appimage.sh` alone packs an
 already built program.
 
+## Debian package
+
+`packaging/linux/build-deb.sh [program]` packs an already built program into
+`dist/millwise_<version>_amd64.deb` (`dpkg-deb`): the program, the `.desktop`
+file, the icons in `hicolor` (PNG and SVG), the AppStream metadata and the
+copyright file. `Depends` is `libc6 (>= …)` (the newest glibc version the
+program uses, read from it) and `libgcc-s1`; graphics, windows and dbus are
+loaded at run time, so they are in `Recommends`. The package adds no APT
+source and no key. Build it from a program compiled on Ubuntu 22.04, like the
+AppImage.
+
+Packages go to the shared APT repository https://deb.cyryllo.pl (its scripts
+and rules live outside this project, in `~/Projekty/apt-selfhost`; read its
+`INSTRUKCJA-DLA-PROJEKTOW.md` first). A published version cannot be replaced —
+the version must always go up.
+
 ## Versions and releases
 
 Version numbers (as in Kerfly):
@@ -108,10 +124,20 @@ Before a release, refresh the list of bundled libraries:
 The release description (Polish first, then English) goes to
 `packaging/release-notes/X.Y.Z.md`. Pushing the tag `vX.Y.Z` starts the GitHub
 workflow `.github/workflows/release.yml`: in an Ubuntu 22.04 container it runs
-the tests, builds the program and the AppImage, checks `--version`, and
-publishes the release (marked as the latest) with the AppImage and the description, to
-which it adds the SHA-256 of the file. The workflow stops when the tag and the
-version in `Cargo.toml` differ or the description is missing.
+the tests, builds the program, the AppImage and the `.deb` package, checks
+`--version`, installs the package in clean Debian 12, Debian 13 and Ubuntu
+22.04 containers, and publishes the release (marked as the latest) with both
+files and the description, to which it adds their SHA-256. The workflow stops
+when the tag and the version in `Cargo.toml` differ or the description is
+missing.
+
+When the release is published, put the package into the APT repository (on
+the owner's computer — gpg asks for the key's password in a window):
+
+```sh
+~/Projekty/apt-selfhost/build-repo.sh --github cyryllo/millwise@vX.Y.Z
+curl -s https://deb.cyryllo.pl/dists/stable/main/binary-amd64/Packages | grep -A1 '^Package: millwise'
+```
 
 ## License
 
