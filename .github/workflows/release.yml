@@ -12,6 +12,8 @@ name: Wydanie
 on:
   push:
     tags: ["v*"]
+  # próba bez wydania: buduje i sprawdza AppImage i .deb, niczego nie publikuje
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -30,7 +32,7 @@ jobs:
           apt-get update
           DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
             build-essential curl ca-certificates pkg-config file git
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Rust
         run: |
           curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain "$RUST_VERSION"
@@ -38,10 +40,16 @@ jobs:
       - name: Wersja z tagu = wersja programu
         run: |
           V="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
-          test "v$V" = "$GITHUB_REF_NAME" || { echo "Tag $GITHUB_REF_NAME, a Cargo.toml ma $V"; exit 1; }
           echo "VERSION=$V" >> "$GITHUB_ENV"
+          if [ "$GITHUB_REF_TYPE" != tag ]; then
+            echo "Próba bez wydania (wersja $V)"
+            mkdir -p packaging/release-notes
+            test -f "packaging/release-notes/$V.md" || echo "(próba)" > "packaging/release-notes/$V.md"
+            exit 0
+          fi
+          test "v$V" = "$GITHUB_REF_NAME" || { echo "Tag $GITHUB_REF_NAME, a Cargo.toml ma $V"; exit 1; }
           test -f "packaging/release-notes/$V.md" || { echo "Brak packaging/release-notes/$V.md"; exit 1; }
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: |
             ~/.cargo/registry
@@ -68,7 +76,7 @@ jobs:
           dpkg-deb -I "$DEB"
           dpkg-deb -c "$DEB"
           printf '\nSHA-256 `millwise_%s_amd64.deb`:\n`%s`\n' "$VERSION" "$(sha256sum "$DEB" | cut -d' ' -f1)" >> dist/notes.md
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: appimage
           path: |
@@ -85,7 +93,7 @@ jobs:
       matrix:
         image: ["debian:12", "debian:13", "ubuntu:22.04"]
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: appimage
           path: dist
@@ -100,9 +108,10 @@ jobs:
   release:
     name: Wydanie na GitHubie
     needs: [appimage, deb-test]
+    if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: appimage
           path: dist
