@@ -31,7 +31,7 @@ jobs:
         run: |
           apt-get update
           DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-            build-essential curl ca-certificates pkg-config file git
+            build-essential curl ca-certificates pkg-config file git gnupg
       - uses: actions/checkout@v7
       - name: Rust
         run: |
