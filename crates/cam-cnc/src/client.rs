@@ -23,6 +23,8 @@ pub struct Snapshot {
     pub conn: ConnState,
     pub status: Status,
     pub job: Option<JobInfo>,
+    /// Wczytany w procesie sterującym program (zamrożona kopia).
+    pub program: Option<(String, std::sync::Arc<Vec<String>>)>,
     pub console: VecDeque<ConsoleLine>,
     /// Ostatnia lista portów (po [`Request::ListPorts`]).
     pub ports: Option<Vec<PortInfo>>,
@@ -63,6 +65,7 @@ impl Snapshot {
             }
             Event::ConsoleHistory { lines } => self.console = lines.into(),
             Event::Job { job } => self.job = job,
+            Event::JobProgram { name, lines } => self.program = Some((name, std::sync::Arc::new(lines))),
             Event::Probe { pos, ok } => self.probe = Some((pos, ok)),
             Event::ProbeResult { result } => self.probe_result = Some(result),
             Event::Refused { reason } => self.refused = Some(reason),

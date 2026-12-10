@@ -92,6 +92,19 @@ probe, 2 mm back, slow probe, then the zero is set from the contact point the
 controller reports (`G10 L2`, so the braking distance does not count), and Z
 goes up 5 mm.
 
+Running a program: the window sends a frozen copy of the G-code (from the
+current project — regenerated only when the toolpaths change — or from a file)
+and the process streams it. `crates/cam-cnc/src/gcode.rs` reads a program for
+the preview (segments, arcs, bounds, estimated time, operations from the
+`(Operacja: …)` comments) and builds the preamble for "Start from…": units,
+plane, absolute mode, the coordinate system, the spindle with its delay, the
+coolant, a safe move above the start point and a feed move down to its depth.
+"Check program" runs the job in GRBL check mode (`$C`): rejected lines are
+collected instead of holding the machine. Screenshots:
+`MILLWISE_OPEN=connect=sim:grbl?unlocked=1&speed=4,dialog=run` starts the
+program as soon as the machine is idle; `dialog=start`, `startfrom`, `outline`
+open the dialogs.
+
 Testing without a machine: the address `sim:grbl` or `sim:fluidnc` (optionally
 `?speed=20` to run faster) opens a simulated controller. The tests in
 `crates/cam-cnc/tests` run whole jobs on it; `cargo run -p cam-cnc --example

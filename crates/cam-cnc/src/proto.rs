@@ -31,6 +31,11 @@ pub enum Request {
     LoadJob { name: String, lines: Vec<String> },
     /// Start od linii (0 = od początku).
     Start { from: usize },
+    /// Start od linii z wstępem, który odtwarza stan maszyny sprzed niej
+    /// (zob. [`crate::gcode::resume_preamble`]).
+    StartAt { from: usize, preamble: Vec<String> },
+    /// Sprawdź wczytany program w sterowniku bez ruchu (`$C`).
+    Check,
     Hold,
     /// Wznów po wstrzymaniu, po pauzie (zmiana narzędzia) albo po błędzie.
     Resume,
@@ -51,6 +56,8 @@ pub enum Event {
     /// Ostatnie linie konsoli — dla okna, które właśnie się podłączyło.
     ConsoleHistory { lines: Vec<ConsoleLine> },
     Job { job: Option<JobInfo> },
+    /// Treść wczytanego programu (po wczytaniu i dla okna, które się podłącza).
+    JobProgram { name: String, lines: Vec<String> },
     Probe { pos: [f64; 3], ok: bool },
     /// Wynik procedury [`Request::ProbeZ`].
     ProbeResult { result: ProbeResult },
@@ -148,6 +155,8 @@ pub enum JobState {
     Alarm { code: u32 },
     /// Zerwane połączenie w trakcie pracy.
     Lost,
+    /// Koniec sprawdzania programu (`$C`): linie odrzucone przez sterownik i kody błędów.
+    Checked { errors: Vec<(usize, u32)> },
 }
 
 impl JobState {

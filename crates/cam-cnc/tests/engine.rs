@@ -287,3 +287,51 @@ fn probe_is_refused_when_the_machine_is_not_idle() {
     log.extend(e.take_events());
     assert!(log.iter().any(|ev| matches!(ev, Event::Refused { reason: Refusal::NotIdle })));
 }
+
+#[test]
+fn start_in_the_middle_restores_the_machine_state_first() {
+    let (mut e, mut log) = ready("sim:grbl?speed=200", false);
+    let prog = "G17 G21 G90 G94\nG54\n(Operacja: Kieszen)\nM3 S12000\nG0 X10 Y20 Z5\nG1 Z-2 F300\nG1 X30 F1200\nG1 Y40\nG0 Z5\nM5\n";
+    load(&mut e, prog);
+    let lines: Vec<String> = prog.lines().map(String::from).collect();
+    let preamble = cam_cnc::gcode::resume_preamble(&lines, 7, 5.0, 0.5, 300.0);
+    e.handle(Request::StartAt { from: 7, preamble });
+    assert!(run_until(&mut e, &mut log, 10.0, |e, _| job_state(e) == Some(JobState::Done)), "{:?}", job_state(&e));
+    let sent: Vec<&str> = log
+        .iter()
+        .filter_map(|ev| match ev {
+            Event::Console { line } if line.kind == LineKind::Sent => Some(line.text.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert!(sent.contains(&"G0X30Y20") && sent.contains(&"M3S12000") && sent.contains(&"G1Z-2F300"), "{sent:?}");
+    let w = e.status().wpos.unwrap();
+    assert!((w[0] - 30.0).abs() < 1e-6 && (w[1] - 40.0).abs() < 1e-6 && (w[2] - 5.0).abs() < 1e-6, "{w:?}");
+}
+
+#[test]
+fn check_mode_collects_errors_without_moving() {
+    let (mut e, mut log) = ready("sim:grbl?speed=50", false);
+    let x0 = e.status().wpos.unwrap()[0];
+    load(&mut e, "G21 G90\nG1 X50 F600\nM66\nM0\nG1 X0\nM77\n");
+    e.handle(Request::Check);
+    assert!(run_until(&mut e, &mut log, 10.0, |e, _| matches!(job_state(e), Some(JobState::Checked { .. }))), "{:?}", job_state(&e));
+    assert_eq!(job_state(&e), Some(JobState::Checked { errors: vec![(2, 20), (5, 20)] }));
+    // po wyjściu z trybu sprawdzania: maszyna stoi tam, gdzie stała
+    assert!(run_until(&mut e, &mut log, 3.0, |e, _| e.status().state == MachineState::Idle));
+    assert_eq!(e.status().wpos.unwrap()[0], x0);
+}
+
+#[test]
+fn start_is_refused_in_alarm() {
+    let mut e = Engine::new();
+    e.poll_interval = Duration::from_millis(20);
+    let mut log = Vec::new();
+    e.handle(Request::Connect { port: "sim:grbl".into(), baud: 115200, auto_tool_change: false });
+    assert!(run_until(&mut e, &mut log, 3.0, |e, _| e.status().state == MachineState::Alarm));
+    load(&mut e, "G0 X1\n");
+    e.handle(Request::Start { from: 0 });
+    log.extend(e.take_events());
+    assert!(log.iter().any(|ev| matches!(ev, Event::Refused { reason: Refusal::NotIdle })));
+    assert_eq!(job_state(&e), Some(JobState::Ready));
+}

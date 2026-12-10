@@ -334,7 +334,7 @@ impl SimController {
                 ('G', g) if g == 90.0 => self.absolute = true,
                 ('G', g) if g == 91.0 => self.absolute = false,
                 ('G', g) if g <= 3.0 => mode = g as u8,
-                ('G', g) if [17.0, 21.0, 40.0, 49.0, 54.0, 80.0, 94.0].contains(&g) => {}
+                ('G', g) if [4.0, 17.0, 18.0, 19.0, 20.0, 21.0, 40.0, 49.0, 54.0, 55.0, 80.0, 94.0].contains(&g) => {}
                 ('G', _) => return Err(20),
                 ('M', m) if m == 0.0 || m == 1.0 => self.program_pause = true,
                 ('M', m) if m == 2.0 || m == 30.0 => {

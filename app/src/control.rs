@@ -14,6 +14,8 @@ use cam_post::{Controller, Machine, ToolChange};
 use eframe::egui::{self, Color32, RichText, Stroke};
 use std::time::{Duration, Instant};
 
+mod job;
+
 /// Prędkości portu do wyboru [bit/s]. GRBL i FluidNC domyślnie: 115200.
 pub const BAUDS: [u32; 5] = [115200, 230400, 250000, 500000, 921600];
 
@@ -40,6 +42,14 @@ enum Dialog {
     Unlock,
     GoTo,
     ToolChangePos,
+    /// Lista kontrolna przed startem programu.
+    Start,
+    StartFrom,
+    Outline,
+    /// Sterownik odrzucił linię programu.
+    JobError,
+    /// Koniec programu: gotowe, stop, alarm, zerwane połączenie, wynik sprawdzania.
+    JobEnd,
 }
 
 /// Ustawienia okna sondy (pamiętane do zamknięcia programu).
@@ -96,6 +106,35 @@ pub struct ControlTab {
     goto_z0: bool,
     /// Po zerowaniu: opis, polecenia cofające i kiedy.
     undo: Option<(String, Vec<String>, Instant)>,
+    // --- program ---
+    /// Rewizja ścieżek projektu, z której pochodzą `project_files`.
+    project_key: Option<u64>,
+    project_busy: bool,
+    project_name: String,
+    /// Pliki G-code projektu (przyrostek nazwy, linie) — kilka przy osobnych plikach na narzędzie albo stronę.
+    project_files: Vec<(String, std::sync::Arc<Vec<String>>)>,
+    project_error: Option<String>,
+    project_pick: usize,
+    /// Źródło programu: 0 = projekt, 1 = plik G-code.
+    source: usize,
+    file: Option<(String, std::sync::Arc<Vec<String>>)>,
+    /// Podgląd ostatnio pokazanego programu (klucz = adres linii).
+    parsed: Option<(usize, std::sync::Arc<cam_cnc::gcode::Parsed>)>,
+    /// Dolny panel: 0 = G-code, 1 = konsola.
+    panel_tab: usize,
+    /// Lista kontrolna przed startem (ustawienie programu).
+    pub ask_start: bool,
+    start_checks: [bool; 4],
+    from_mode: usize,
+    from_op: usize,
+    from_line: f64,
+    outline_h: f64,
+    outline_feed: f64,
+    last_job_state: Option<JobState>,
+    /// Stop naciśnięty w tym oknie — po zatrzymaniu pokaż podsumowanie.
+    stop_requested: bool,
+    /// Zrzuty ekranu: uruchom program, gdy maszyna będzie gotowa (MILLWISE_OPEN=dialog=run).
+    dev_autorun: bool,
 }
 
 fn notifier(ctx: &egui::Context) -> impl Fn() + Send + Clone + 'static {
@@ -199,7 +238,7 @@ pub fn port_label(port: &str) -> String {
 }
 
 impl ControlTab {
-    pub fn new(enabled: bool, autoconnect: bool) -> Self {
+    pub fn new(enabled: bool, autoconnect: bool, ask_start: bool) -> Self {
         ControlTab {
             socket: cam_cnc::server::socket_path(),
             enabled,
@@ -224,6 +263,26 @@ impl ControlTab {
             home_axes: 0,
             goto_z0: false,
             undo: None,
+            project_key: None,
+            project_busy: false,
+            project_name: String::new(),
+            project_files: Vec::new(),
+            project_error: None,
+            project_pick: 0,
+            source: 0,
+            file: None,
+            parsed: None,
+            panel_tab: 0,
+            ask_start,
+            start_checks: [false; 4],
+            from_mode: 0,
+            from_op: 0,
+            from_line: 1.0,
+            outline_h: 0.0,
+            outline_feed: 1500.0,
+            last_job_state: None,
+            stop_requested: false,
+            dev_autorun: false,
         }
     }
 
@@ -299,6 +358,7 @@ impl ControlTab {
         if matches!(self.snap.conn, ConnState::Failed { .. } | ConnState::Lost { .. }) {
             self.seen_failure = Some(self.snap.conn.clone());
         }
+        self.job_transitions();
     }
 
     /// Maszyna połączona (albo łączenie trwa) — aktywnej maszyny nie wolno zmienić.
@@ -358,6 +418,16 @@ impl ControlTab {
             "unlock" => Some(Dialog::Unlock),
             "goto" => Some(Dialog::GoTo),
             "tcpos" => Some(Dialog::ToolChangePos),
+            "start" => Some(Dialog::Start),
+            "startfrom" => Some(Dialog::StartFrom),
+            "outline" => {
+                self.outline_h = 5.0;
+                Some(Dialog::Outline)
+            }
+            "run" => {
+                self.dev_autorun = true;
+                None
+            }
             _ => None,
         };
     }
@@ -399,13 +469,17 @@ impl ControlTab {
         });
         self.jog_keys(&ctx, m);
         self.jog_keepalive(&ctx, m);
-        egui::Panel::bottom("ctl_console").resizable(true).default_size(260.0).show(ui, |ui| {
-            self.console(ui, &ctx);
+        egui::Panel::bottom("ctl_program").resizable(false).exact_size(380.0).show(ui, |ui| {
+            self.program_panel(ui, &ctx, m);
         });
+        let prog = self.parsed(m).map(|(s, p)| (self.done_lines(&s).unwrap_or(0), p));
         egui::CentralPanel::default().show(ui, |ui| {
             let rect = ui.available_rect_before_wrap();
-            self.work_view(ui, rect, stock);
+            self.work_view(ui, rect, stock, prog);
         });
+        self.pause_box(&ctx);
+        self.job_keys(&ctx);
+        self.dev_autorun(&ctx);
         changed |= self.ports_window(&ctx, m);
         self.perm_window(&ctx);
         self.dialogs(&ctx, m);
@@ -635,14 +709,9 @@ impl ControlTab {
         }
     }
 
-    fn console(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+    /// Konsola: historia i pole polecenia; `h` — wysokość historii.
+    fn console_body(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, h: f32) {
         let connected = self.snap.conn.is_connected();
-        ui.add_space(4.0);
-        ui.horizontal(|ui| {
-            ui_kit::title(ui, tr!("Konsola"));
-        });
-        let input_h = TOUCH + 12.0;
-        let h = (ui.available_height() - input_h).max(40.0);
         egui::Frame::new().fill(Color32::from_rgb(18, 19, 21)).corner_radius(4.0).inner_margin(6.0).show(ui, |ui| {
             ui.set_height(h - 12.0);
             ui.set_width(ui.available_width());
@@ -690,7 +759,7 @@ impl ControlTab {
     }
 
     /// Widok z góry w układzie przedmiotu: półfabrykat, zero, położenie narzędzia.
-    fn work_view(&self, ui: &mut egui::Ui, rect: egui::Rect, stock: Option<cam_geom::Aabb2>) {
+    fn work_view(&self, ui: &mut egui::Ui, rect: egui::Rect, stock: Option<cam_geom::Aabb2>, prog: Option<(usize, std::sync::Arc<cam_cnc::gcode::Parsed>)>) {
         let painter = ui.painter_at(rect);
         painter.rect_filled(rect, 0.0, Color32::from_rgb(22, 24, 27));
         let tool = self.snap.status.wpos.filter(|_| self.snap.conn.is_connected());
@@ -701,6 +770,12 @@ impl ControlTab {
             y0 = y0.min(b.min.y - 15.0);
             x1 = x1.max(b.max.x + 15.0);
             y1 = y1.max(b.max.y + 15.0);
+        }
+        if let Some((lo, hi)) = prog.as_ref().and_then(|(_, p)| p.bounds) {
+            x0 = x0.min(lo[0] - 10.0);
+            y0 = y0.min(lo[1] - 10.0);
+            x1 = x1.max(hi[0] + 10.0);
+            y1 = y1.max(hi[1] + 10.0);
         }
         if let Some(t) = tool {
             x0 = x0.min(t[0] - 20.0);
@@ -731,6 +806,9 @@ impl ControlTab {
         if let Some(b) = stock {
             let r = egui::Rect::from_two_pos(to(b.min.x, b.min.y), to(b.max.x, b.max.y));
             painter.rect(r, 2.0, Color32::from_rgb(43, 47, 53), Stroke::new(1.0, Color32::from_rgb(69, 75, 84)), egui::StrokeKind::Inside);
+        }
+        if let Some((done, p)) = &prog {
+            self.paint_program(&painter, p, *done, &to);
         }
         let o = to(0.0, 0.0);
         painter.line_segment([o, to(20.0, 0.0)], Stroke::new(2.0, Color32::from_rgb(224, 80, 80)));
@@ -1431,12 +1509,13 @@ impl ControlTab {
 
     fn dialogs(&mut self, ctx: &egui::Context, m: &Machine) {
         let Some(d) = self.dialog else { return };
-        let title = match d {
-            Dialog::Probe => tr!("Sonda Z — pomiar wysokości narzędzia"),
-            Dialog::Home => tr!("Bazowanie maszyny"),
-            Dialog::Unlock => tr!("Odblokuj maszynę po alarmie"),
-            Dialog::GoTo => tr!("Idź do X0 Y0"),
-            Dialog::ToolChangePos => tr!("Pozycja zmiany narzędzia"),
+        let title: String = match d {
+            Dialog::Probe => tr!("Sonda Z — pomiar wysokości narzędzia").into(),
+            Dialog::Home => tr!("Bazowanie maszyny").into(),
+            Dialog::Unlock => tr!("Odblokuj maszynę po alarmie").into(),
+            Dialog::GoTo => tr!("Idź do X0 Y0").into(),
+            Dialog::ToolChangePos => tr!("Pozycja zmiany narzędzia").into(),
+            _ => self.job_dialog_title(d),
         };
         let mut open = true;
         let mut close = false;
@@ -1452,6 +1531,9 @@ impl ControlTab {
             .show(ctx, |ui| {
                 ui.set_width(720.0);
                 match d {
+                    Dialog::Start | Dialog::StartFrom | Dialog::Outline | Dialog::JobError | Dialog::JobEnd => {
+                        self.job_dialog(ui, ctx, d, m, &mut close, &mut next)
+                    }
                     Dialog::Probe => self.probe_ui(ui, m, &mut close, &mut send, &mut req),
                     Dialog::Home => {
                         ui.label(RichText::new(tr!("Maszyna pojedzie do wyłączników krańcowych: najpierw Z w górę, potem X i Y. Po bazowaniu pozycja jest pewna, a zapisane zero znów pasuje.")).size(15.0));
@@ -1797,7 +1879,7 @@ mod tests {
         let p = path.clone();
         std::thread::spawn(move || server::run(&p, ServerOptions { idle_exit: Duration::from_millis(500) }));
         let ctx = egui::Context::default();
-        let mut tab = ControlTab::new(true, false);
+        let mut tab = ControlTab::new(true, false, true);
         tab.socket = path.clone();
         for _ in 0..100 {
             tab.attach(&ctx);
@@ -1844,5 +1926,52 @@ mod tests {
 
         tab.send(&ctx, Request::Disconnect);
         assert!(wait(&mut tab, 2.0, |t| !t.locks_machine()));
+    }
+
+    fn job_state(tab: &ControlTab) -> Option<JobState> {
+        tab.snap.job.as_ref().map(|j| j.state.clone())
+    }
+
+    #[test]
+    fn program_runs_pauses_for_a_tool_and_ends_with_a_summary() {
+        let path = std::env::temp_dir().join(format!("millwise-ui-job-{}.sock", std::process::id()));
+        let p = path.clone();
+        std::thread::spawn(move || server::run(&p, ServerOptions { idle_exit: Duration::from_millis(500) }));
+        let ctx = egui::Context::default();
+        let mut tab = ControlTab::new(true, false, false);
+        tab.socket = path.clone();
+        for _ in 0..100 {
+            tab.attach(&ctx);
+            if tab.client.is_some() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let m = Machine { port: "sim:grbl?unlocked=1&speed=300".into(), ..Machine::default() };
+        tab.connect(&ctx, &m);
+        assert!(wait(&mut tab, 3.0, |t| t.snap.conn.is_connected() && t.snap.status.state.is_idle()));
+
+        // program z projektu: dwie operacje i ręczna zmiana narzędzia (M0)
+        let prog = "G17 G21 G90 G94\nG54\n(Operacja: Wiercenie)\n(Zaloz narzedzie T6: Wiertlo 6 mm)\nM3 S10000\nG0 X10 Y10 Z5\nG1 Z-3 F300\nG0 Z5\nM5\n(Operacja: Profil)\n(Zmien narzedzie na T2: Frez 3 mm)\nM0\nM3 S18000\nG1 X40 Y10 Z-1 F1200\nG1 X40 Y30\nG0 Z5\nM5\nM30\n";
+        tab.set_project(7, "test".into(), Ok(vec![(String::new(), prog.into())]));
+        let (shown, parsed) = tab.parsed(&m).expect("brak programu");
+        assert_eq!(parsed.ops.len(), 2);
+        tab.load_and_start(&ctx, &shown, 0, Vec::new());
+        assert!(wait(&mut tab, 10.0, |t| matches!(job_state(t), Some(JobState::Paused(_)))), "{:?}", job_state(&tab));
+        let Some(JobState::Paused(info)) = job_state(&tab) else { unreachable!() };
+        assert_eq!(info.tool, Some(2));
+        assert!(tab.can_move(), "w pauzie wolno ruszać ręcznie");
+        tab.send(&ctx, Request::Resume);
+        assert!(wait(&mut tab, 10.0, |t| job_state(t) == Some(JobState::Done)));
+        assert_eq!(tab.dialog, Some(Dialog::JobEnd), "po końcu programu okno podsumowania");
+
+        // sprawdzanie w sterowniku: wynik w tym samym oknie
+        tab.dialog = None;
+        tab.send(&ctx, Request::LoadJob { name: shown.name.clone(), lines: (*shown.lines).clone() });
+        tab.send(&ctx, Request::Check);
+        assert!(wait(&mut tab, 10.0, |t| matches!(job_state(t), Some(JobState::Checked { .. }))), "{:?}", job_state(&tab));
+        assert_eq!(job_state(&tab), Some(JobState::Checked { errors: vec![] }));
+        assert_eq!(tab.dialog, Some(Dialog::JobEnd));
+        tab.send(&ctx, Request::Disconnect);
     }
 }

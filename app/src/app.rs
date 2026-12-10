@@ -236,6 +236,7 @@ impl CamApp {
             control: crate::control::ControlTab::new(
                 storage::saved_bool("machine_control", false),
                 storage::saved_bool("control_autoconnect", false),
+                storage::saved_bool("control_ask_start", true),
             ),
             settings_open: false,
             settings_page: 0,
@@ -2811,6 +2812,14 @@ impl CamApp {
                 self.control.autoconnect = auto;
                 storage::save_bool("control_autoconnect", auto);
             }
+            let mut ask = self.control.ask_start;
+            if ui
+                .checkbox(&mut ask, RichText::new(tr!("Pytaj przed startem programu (lista kontrolna)")).size(15.0))
+                .changed()
+            {
+                self.control.ask_start = ask;
+                storage::save_bool("control_ask_start", ask);
+            }
         }
         ui.add_space(10.0);
         egui::Frame::new()
@@ -2977,6 +2986,13 @@ impl eframe::App for CamApp {
         }
 
         if self.mode == ViewMode::Control {
+            // program z projektu: G-code liczony od nowa tylko po zmianie ścieżek
+            if self.doc.computing_3d() {
+                self.control.set_project_busy();
+            } else if self.control.project_key() != Some(self.doc.paths_revision) {
+                let files = self.doc.gcode(&self.tools, &self.machine());
+                self.control.set_project(self.doc.paths_revision, self.file_stem(), files);
+            }
             let stock = self.doc.stock_box();
             let id = self.machine().id;
             let mut save = false;

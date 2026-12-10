@@ -53,6 +53,9 @@ struct Job {
     state: JobState,
     run_started: Option<Instant>,
     elapsed: Duration,
+    /// Sprawdzanie w trybie `$C`: błędy zbierane, pauzy pomijane.
+    checking: bool,
+    check_errors: Vec<(usize, u32)>,
 }
 
 impl Job {
@@ -196,12 +199,16 @@ impl Engine {
 
     /// Pełny stan — dla okna, które właśnie się podłączyło.
     pub fn snapshot(&self) -> Vec<Event> {
-        vec![
+        let mut v = vec![
             Event::Conn { conn: self.conn.clone() },
             Event::Status { status: self.status.clone() },
-            Event::Job { job: self.job_info() },
-            Event::ConsoleHistory { lines: self.console.iter().cloned().collect() },
-        ]
+        ];
+        if let Some(j) = &self.job {
+            v.push(Event::JobProgram { name: j.name.clone(), lines: j.lines.clone() });
+        }
+        v.push(Event::Job { job: self.job_info() });
+        v.push(Event::ConsoleHistory { lines: self.console.iter().cloned().collect() });
+        v
     }
 
     fn log(&mut self, kind: LineKind, text: impl Into<String>) {
@@ -373,11 +380,24 @@ impl Engine {
                 if self.job_active() {
                     self.refuse(Refusal::Busy);
                 } else {
-                    self.job = Some(Job { name, lines, next: 0, done: 0, state: JobState::Ready, run_started: None, elapsed: Duration::ZERO });
+                    self.out.push(Event::JobProgram { name: name.clone(), lines: lines.clone() });
+                    self.job = Some(Job {
+                        name,
+                        lines,
+                        next: 0,
+                        done: 0,
+                        state: JobState::Ready,
+                        run_started: None,
+                        elapsed: Duration::ZERO,
+                        checking: false,
+                        check_errors: Vec::new(),
+                    });
                     self.emit_job();
                 }
             }
-            Request::Start { from } => self.start(from),
+            Request::Start { from } => self.start(from, Vec::new(), false),
+            Request::StartAt { from, preamble } => self.start(from, preamble, false),
+            Request::Check => self.start(0, vec!["$C".into()], true),
             Request::Hold => self.hold(),
             Request::Resume => self.resume(),
             Request::Stop => self.stop(),
@@ -440,14 +460,22 @@ impl Engine {
         }
     }
 
-    fn start(&mut self, from: usize) {
+    fn start(&mut self, from: usize, preamble: Vec<String>, checking: bool) {
         if !self.is_connected() {
             return self.refuse(Refusal::NotConnected);
         }
-        let Some(j) = self.job.as_mut() else { return self.refuse(Refusal::NoJob) };
-        if j.state.is_active() {
+        if self.job.as_ref().is_some_and(|j| j.state.is_active()) {
             return self.refuse(Refusal::Busy);
         }
+        if !self.status.state.is_idle() {
+            // np. alarm: sterownik odrzuciłby każdą linię
+            return self.refuse(Refusal::NotIdle);
+        }
+        let Some(j) = self.job.as_mut() else { return self.refuse(Refusal::NoJob) };
+        j.checking = checking;
+        j.check_errors.clear();
+        // wstęp idzie przed program (polecenia ręczne mają pierwszeństwo w kolejce)
+        self.manual.extend(preamble);
         j.next = from.min(j.lines.len());
         j.done = j.next;
         j.elapsed = Duration::ZERO;
@@ -552,7 +580,10 @@ impl Engine {
                     Some(Origin::Job(i)) => {
                         let text = self.job.as_ref().map(|j| j.lines[i].trim().to_string()).unwrap_or_default();
                         self.log(LineKind::Error, format!("error:{code}  (linia {}: {text})", i + 1));
-                        if self.job.as_ref().is_some_and(|j| matches!(j.state, JobState::Running | JobState::Holding)) {
+                        if let Some(j) = self.job.as_mut().filter(|j| j.checking) {
+                            // sprawdzanie: zbieramy błędy, program idzie dalej
+                            j.check_errors.push((i, code));
+                        } else if self.job.as_ref().is_some_and(|j| matches!(j.state, JobState::Running | JobState::Holding)) {
                             // maszyna staje — dalej tylko po decyzji użytkownika
                             self.write(&[rt::FEED_HOLD]);
                             self.set_job_state(JobState::Error { line: i, code });
@@ -591,7 +622,9 @@ impl Engine {
                 if s.wco.is_some() {
                     self.last_wco = s.wco;
                 }
-                if s.state.is_idle() && self.streamer.is_empty() {
+                let checking = self.job.as_ref().is_some_and(|j| j.checking && j.state.is_active());
+                let still = s.state.is_idle() || (checking && s.state == MachineState::Check);
+                if still && self.streamer.is_empty() {
                     self.idle_reports += 1;
                 } else {
                     self.idle_reports = 0;
@@ -709,6 +742,11 @@ impl Engine {
                 j.next += 1;
                 continue;
             };
+            if j.checking && grbl::pause_in(&clean, auto_tc).is_some() {
+                j.next += 1;
+                j.done = j.done.max(idx + 1);
+                continue;
+            }
             if let Some(kind) = grbl::pause_in(&clean, auto_tc) {
                 // linii pauzy nie wysyłamy: maszyna ma stać w stanie Idle,
                 // żeby dało się ruszać ręcznie i mierzyć sondą
@@ -737,7 +775,19 @@ impl Engine {
                 let info = info.clone();
                 self.set_job_state(JobState::Paused(info));
             }
-            JobState::Running if stopped && j.next >= j.lines.len() => self.set_job_state(JobState::Done),
+            JobState::Running if stopped && j.next >= j.lines.len() => {
+                if j.checking {
+                    let errors = j.check_errors.clone();
+                    self.set_job_state(JobState::Checked { errors });
+                    if let Some(j) = &mut self.job {
+                        j.checking = false;
+                    }
+                    // wyjście z trybu sprawdzania (GRBL przy tym się resetuje)
+                    self.manual.push_back("$C".into());
+                } else {
+                    self.set_job_state(JobState::Done);
+                }
+            }
             _ => {}
         }
     }

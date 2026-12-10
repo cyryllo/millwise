@@ -12,6 +12,7 @@
 
 pub mod client;
 pub mod engine;
+pub mod gcode;
 pub mod grbl;
 pub mod link;
 pub mod ports;

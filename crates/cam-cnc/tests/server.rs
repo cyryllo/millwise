@@ -37,6 +37,7 @@ fn window_sends_job_leaves_and_sender_exits() {
     c.send(&Request::Connect { port: "sim:grbl?speed=200".into(), baud: 115200, auto_tool_change: false }).unwrap();
     assert!(wait(&c, 3.0, |s| s.conn.is_connected()));
     c.send(&Request::Command { line: "$X".into() }).unwrap();
+    assert!(wait(&c, 3.0, |s| s.status.state.is_idle()));
     c.send(&Request::LoadJob { name: "z okna".into(), lines: vec!["G21 G90".into(), "G1 X5 Y5 F2000".into(), "G0 Z5".into()] }).unwrap();
     c.send(&Request::Start { from: 0 }).unwrap();
     assert!(wait(&c, 10.0, |s| s.job.as_ref().is_some_and(|j| j.state == JobState::Done)), "{:?}", c.state().job);
