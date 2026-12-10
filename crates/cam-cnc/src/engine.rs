@@ -17,6 +17,26 @@ const CONNECT_GIVE_UP: Duration = Duration::from_millis(5000);
 const STOP_BRAKE: Duration = Duration::from_secs(3);
 const CONSOLE_KEEP: usize = 500;
 const JOB_EMIT: Duration = Duration::from_millis(250);
+/// Ruch ciągły staje, gdy okno nie potwierdzi trzymania przycisku przez ten czas.
+const JOG_KEEPALIVE: Duration = Duration::from_millis(600);
+/// Długość odcinka ruchu ciągłego [s ruchu] i ile odcinków naraz w sterowniku.
+const JOG_CHUNK_S: f64 = 0.12;
+const JOG_AHEAD: usize = 2;
+/// Cofnięcie między szybkim a wolnym pomiarem sondą [mm].
+const PROBE_BACKOFF: f64 = 2.0;
+
+struct ContJog {
+    dir: [f64; 3],
+    feed: f64,
+    until: Instant,
+}
+
+struct ProbeRun {
+    p: ProbeParams,
+    /// 1 = szybki pomiar, 2 = wolny.
+    step: u8,
+    first: f64,
+}
 
 struct Connecting {
     port: String,
@@ -100,6 +120,10 @@ pub struct Engine {
     console: VecDeque<ConsoleLine>,
     out: Vec<Event>,
     job_emitted: Instant,
+    cont_jog: Option<ContJog>,
+    /// Wysłane, jeszcze niepotwierdzone odcinki ruchu ciągłego.
+    jog_inflight: usize,
+    probe: Option<ProbeRun>,
 }
 
 impl Default for Engine {
@@ -134,6 +158,9 @@ impl Engine {
             console: VecDeque::new(),
             out: Vec::new(),
             job_emitted: Instant::now(),
+            cont_jog: None,
+            jog_inflight: 0,
+            probe: None,
         }
     }
 
@@ -225,6 +252,7 @@ impl Engine {
             _ => String::new(),
         };
         log::warn!("połączenie zerwane: {error}");
+        self.forget_motion();
         self.link = None;
         self.connecting = None;
         self.streamer.clear();
@@ -233,6 +261,20 @@ impl Engine {
         self.emit_conn();
         if self.job_active() {
             self.set_job_state(JobState::Lost);
+        }
+    }
+
+    /// Bufory sterownika zostały wyczyszczone (reset, alarm, zerwanie): ruch
+    /// ciągły i pomiar sondą nie dokończą się same.
+    fn forget_motion(&mut self) {
+        self.cont_jog = None;
+        self.jog_inflight = 0;
+        self.finish_probe(ProbeResult::Aborted);
+    }
+
+    fn finish_probe(&mut self, result: ProbeResult) {
+        if self.probe.take().is_some() {
+            self.out.push(Event::ProbeResult { result });
         }
     }
 
@@ -293,7 +335,40 @@ impl Engine {
                     }
                 }
             }
+            Request::JogContinuous { x, y, z, feed } => {
+                let len = (x * x + y * y + z * z).sqrt();
+                if !self.is_connected() {
+                    self.refuse(Refusal::NotConnected);
+                } else if self.manual_blocked() {
+                    self.refuse(Refusal::Busy);
+                } else if len > 1e-9 && feed > 0.0 {
+                    let dir = [x / len, y / len, z / len];
+                    let until = Instant::now() + JOG_KEEPALIVE;
+                    match &mut self.cont_jog {
+                        // to samo żądanie ponowione — przycisk wciąż trzymany
+                        Some(j) if j.dir == dir && j.feed == feed => j.until = until,
+                        _ => {
+                            if self.cont_jog.is_some() {
+                                self.jog_cancel();
+                            }
+                            self.cont_jog = Some(ContJog { dir, feed, until });
+                        }
+                    }
+                }
+            }
             Request::JogCancel => self.jog_cancel(),
+            Request::ProbeZ(p) => {
+                if !self.is_connected() {
+                    self.refuse(Refusal::NotConnected);
+                } else if self.manual_blocked() {
+                    self.refuse(Refusal::Busy);
+                } else if !self.status.state.is_idle() || self.probe.is_some() {
+                    self.refuse(Refusal::NotIdle);
+                } else {
+                    self.manual.push_back(format!("G91G38.2Z-{}F{}", num(p.max_travel), num(p.feed)));
+                    self.probe = Some(ProbeRun { p, step: 1, first: 0.0 });
+                }
+            }
             Request::LoadJob { name, lines } => {
                 if self.job_active() {
                     self.refuse(Refusal::Busy);
@@ -311,6 +386,7 @@ impl Engine {
     }
 
     pub fn jog_cancel(&mut self) {
+        self.cont_jog = None;
         self.manual.retain(|l| !l.starts_with("$J="));
         if self.is_connected() {
             self.write(&[rt::JOG_CANCEL]);
@@ -323,7 +399,10 @@ impl Engine {
                 ConnState::Connected { port, .. } | ConnState::Connecting { port } => port.clone(),
                 _ => String::new(),
             };
-            self.refuse(Refusal::AlreadyConnected { port: cur });
+            // ta sama maszyna (np. drugie okno albo okno po ponownym starcie) — już połączona
+            if cur != port {
+                self.refuse(Refusal::AlreadyConnected { port: cur });
+            }
             self.emit_conn();
             return;
         }
@@ -442,6 +521,7 @@ impl Engine {
 
     fn reset_now(&mut self) {
         self.write(&[rt::SOFT_RESET]);
+        self.forget_motion();
         self.streamer.clear();
         self.manual.clear();
         self.stop_since = None;
@@ -461,6 +541,7 @@ impl Engine {
                         }
                     }
                     Some(Origin::Manual) => self.log(LineKind::Received, "ok"),
+                    Some(Origin::Jog) => self.jog_inflight = self.jog_inflight.saturating_sub(1),
                     None => {}
                 }
             }
@@ -477,11 +558,27 @@ impl Engine {
                             self.set_job_state(JobState::Error { line: i, code });
                         }
                     }
-                    _ => self.log(LineKind::Error, format!("error:{code}")),
+                    Some(Origin::Jog) => {
+                        // np. error:15 — ruch poza polem roboczym (limity programowe)
+                        self.jog_inflight = self.jog_inflight.saturating_sub(1);
+                        self.cont_jog = None;
+                        self.log(LineKind::Error, format!("error:{code}"));
+                    }
+                    _ => {
+                        self.log(LineKind::Error, format!("error:{code}"));
+                        if self.probe.is_some() {
+                            self.manual.push_back("G90".into());
+                            self.finish_probe(ProbeResult::Failed { code });
+                        }
+                    }
                 }
             }
             Response::Alarm(code) => {
                 self.log(LineKind::Alarm, format!("ALARM:{code}"));
+                if code == 5 {
+                    self.finish_probe(ProbeResult::Missed); // sonda nie dotknęła
+                }
+                self.forget_motion();
                 self.streamer.clear();
                 self.manual.clear();
                 self.stop_since = None;
@@ -512,6 +609,7 @@ impl Engine {
                     self.last_poll = Instant::now();
                 } else {
                     // reset sterownika: bufory puste
+                    self.forget_motion();
                     self.streamer.clear();
                     if let ConnState::Connected { firmware: f, .. } = &mut self.conn {
                         *f = firmware;
@@ -525,11 +623,43 @@ impl Engine {
             Response::Probe { pos, ok } => {
                 self.log(LineKind::Received, line.trim());
                 self.out.push(Event::Probe { pos, ok });
+                self.probe_step(pos, ok);
             }
             Response::Msg(_) | Response::Feedback(_) | Response::Setting(_) | Response::Other(_) => {
                 self.log(LineKind::Received, line.trim());
             }
         }
+    }
+
+    /// Kolejny krok pomiaru sondą po zgłoszeniu `[PRB:...]`.
+    fn probe_step(&mut self, pos: [f64; 3], ok: bool) {
+        let Some(run) = &mut self.probe else { return };
+        if !ok {
+            // G38.2 bez dotknięcia kończy się alarmem 5 — tu tylko wynik
+            self.finish_probe(ProbeResult::Missed);
+            return;
+        }
+        if run.step == 1 {
+            run.first = pos[2];
+            run.step = 2;
+            let slow = run.p.slow_feed;
+            self.manual.push_back(format!("G0Z{}", num(PROBE_BACKOFF)));
+            self.manual.push_back(format!("G38.2Z-{}F{}", num(PROBE_BACKOFF + 1.0), num(slow)));
+            return;
+        }
+        let run = self.probe.take().unwrap();
+        let z = pos[2];
+        self.manual.push_back("G90".into());
+        // zero z punktu styku zgłoszonego przez sterownik (bez drogi hamowania)
+        if let Some(p) = run.p.set_zero {
+            self.manual.push_back(format!("G10L2P{p}Z{}", num(z - run.p.plate)));
+        }
+        if run.p.retract > 0.0 {
+            self.manual.push_back(format!("G91G0Z{}", num(run.p.retract)));
+            self.manual.push_back("G90".into());
+        }
+        let result = ProbeResult::Touched { z, spread: (z - run.first).abs(), zero_set: run.p.set_zero.is_some() };
+        self.out.push(Event::ProbeResult { result });
     }
 
     fn stream(&mut self) {
@@ -544,6 +674,29 @@ impl Engine {
             self.write(format!("{l}\n").as_bytes());
             self.streamer.sent(l.len(), Origin::Manual);
             self.log(LineKind::Sent, l);
+        }
+        if let Some((until, dir, feed)) = self.cont_jog.as_ref().map(|j| (j.until, j.dir, j.feed)) {
+            if Instant::now() > until {
+                // okno przestało potwierdzać trzymanie przycisku — stop
+                self.jog_cancel();
+            } else {
+                let step = (feed / 60.0 * JOG_CHUNK_S).max(0.05);
+                while self.jog_inflight < JOG_AHEAD {
+                    let mut l = String::from("$J=G91G21");
+                    for (a, d) in ['X', 'Y', 'Z'].into_iter().zip(dir) {
+                        if d.abs() > 1e-9 {
+                            l.push_str(&format!("{a}{}", num(d * step)));
+                        }
+                    }
+                    l.push_str(&format!("F{}", num(feed)));
+                    if !self.streamer.fits(l.len()) {
+                        break;
+                    }
+                    self.write(format!("{l}\n").as_bytes());
+                    self.streamer.sent(l.len(), Origin::Jog);
+                    self.jog_inflight += 1;
+                }
+            }
         }
         let auto_tc = self.auto_tool_change;
         loop {

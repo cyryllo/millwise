@@ -12,6 +12,7 @@ use cam_cnc::proto::*;
 use cam_i18n::tr;
 use cam_post::{Controller, Machine, ToolChange};
 use eframe::egui::{self, Color32, RichText, Stroke};
+use std::time::{Duration, Instant};
 
 /// Prędkości portu do wyboru [bit/s]. GRBL i FluidNC domyślnie: 115200.
 pub const BAUDS: [u32; 5] = [115200, 230400, 250000, 500000, 921600];
@@ -22,11 +23,45 @@ pub const AMBER: Color32 = Color32::from_rgb(224, 166, 61);
 pub const RED: Color32 = Color32::from_rgb(224, 82, 77);
 const GREY: Color32 = Color32::from_gray(130);
 
+/// Kroki ruchu ręcznego [mm]; `None` = ruch ciągły (póki trzymasz przycisk).
+const STEPS: [Option<f64>; 5] = [Some(0.01), Some(0.1), Some(1.0), Some(10.0), None];
+/// Posuwy ruchu ręcznego XY do wyboru [mm/min] (ograniczone do maks. posuwu maszyny).
+const JOG_FEEDS: [f64; 8] = [100.0, 250.0, 500.0, 1000.0, 1500.0, 2000.0, 3000.0, 5000.0];
+/// Co ile okno potwierdza trzymanie przycisku ruchu ciągłego.
+const JOG_KEEPALIVE: Duration = Duration::from_millis(150);
+/// Jak długo widać „Cofnij” po zerowaniu.
+const UNDO_FOR: Duration = Duration::from_secs(10);
+
+/// Okno otwarte przyciskiem w zakładce.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Dialog {
+    Probe,
+    Home,
+    Unlock,
+    GoTo,
+    ToolChangePos,
+}
+
+/// Ustawienia okna sondy (pamiętane do zamknięcia programu).
+struct ProbeForm {
+    plate: f64,
+    max_travel: f64,
+    feed: f64,
+    set_zero: bool,
+    /// Pomiar trwa (wysłany, czekamy na wynik).
+    running: bool,
+    result: Option<ProbeResult>,
+    /// Ostatni wysłany pomiar: płytka i odjazd (do opisu wyniku).
+    used_plate: f64,
+}
+
 /// Wysokość przycisku pod palec.
 const TOUCH: f32 = 44.0;
 const TOUCH_BIG: f32 = 56.0;
 
 pub struct ControlTab {
+    /// Gniazdo procesu sterującego.
+    socket: std::path::PathBuf,
     /// Moduł włączony w ustawieniach (bez tego nie ma zakładki).
     pub enabled: bool,
     /// Łącz z maszyną po starcie programu.
@@ -43,6 +78,24 @@ pub struct ControlTab {
     seen_failure: Option<ConnState>,
     console_input: String,
     notice: Option<String>,
+    /// Indeks w [`STEPS`] i posuw ruchu ręcznego XY [mm/min].
+    step: usize,
+    jog_feed: f64,
+    /// Obroty do „Włącz wrzeciono” [obr/min] (0 = jeszcze nie ustawione).
+    rpm: f64,
+    /// Kierunek ruchu ciągłego, który trzymasz, i kiedy ostatnio potwierdzono.
+    held: Option<[f64; 3]>,
+    held_sent: Instant,
+    /// Kierunek trzymany w tej klatce (przycisk albo klawisz).
+    held_now: Option<[f64; 3]>,
+    dialog: Option<Dialog>,
+    probe: ProbeForm,
+    /// Bazowanie: 0 = wszystkie osie, 1 = Z, 2 = X, 3 = Y (tylko FluidNC).
+    home_axes: usize,
+    /// „Idź do X0 Y0”: zjedź na koniec do Z0.
+    goto_z0: bool,
+    /// Po zerowaniu: opis, polecenia cofające i kiedy.
+    undo: Option<(String, Vec<String>, Instant)>,
 }
 
 fn notifier(ctx: &egui::Context) -> impl Fn() + Send + Clone + 'static {
@@ -99,6 +152,7 @@ fn refusal_text(r: &Refusal) -> String {
         Refusal::Busy => tr!("Maszyna wykonuje program — najpierw go zatrzymaj.").into(),
         Refusal::AlreadyConnected { port } => tr!("Połączono już z inną maszyną ({}). Rozłącz ją najpierw.", port),
         Refusal::NoJob => tr!("Brak programu do wykonania.").into(),
+        Refusal::NotIdle => tr!("Maszyna musi stać (stan Bezczynna), żeby to zrobić.").into(),
     }
 }
 
@@ -147,6 +201,7 @@ pub fn port_label(port: &str) -> String {
 impl ControlTab {
     pub fn new(enabled: bool, autoconnect: bool) -> Self {
         ControlTab {
+            socket: cam_cnc::server::socket_path(),
             enabled,
             autoconnect,
             client: None,
@@ -158,6 +213,17 @@ impl ControlTab {
             seen_failure: None,
             console_input: String::new(),
             notice: None,
+            step: 2,
+            jog_feed: 2000.0,
+            rpm: 0.0,
+            held: None,
+            held_sent: Instant::now(),
+            held_now: None,
+            dialog: None,
+            probe: ProbeForm { plate: 0.0, max_travel: 25.0, feed: 100.0, set_zero: true, running: false, result: None, used_plate: 0.0 },
+            home_axes: 0,
+            goto_z0: false,
+            undo: None,
         }
     }
 
@@ -165,7 +231,7 @@ impl ControlTab {
     /// od poprzedniego uruchomienia okna). Nowego procesu nie uruchamia.
     pub fn attach(&mut self, ctx: &egui::Context) {
         if self.client.is_none() {
-            if let Ok(c) = Client::connect(&cam_cnc::server::socket_path(), notifier(ctx)) {
+            if let Ok(c) = Client::connect(&self.socket, notifier(ctx)) {
                 self.client = Some(c);
             }
         }
@@ -180,9 +246,8 @@ impl ControlTab {
             self.client = None; // proces sterujący się zakończył
         }
         if self.client.is_none() {
-            let path = cam_cnc::server::socket_path();
             let res = match client::sender_exe() {
-                Some(exe) => Client::connect_or_spawn(&path, &exe, notifier(ctx)),
+                Some(exe) => Client::connect_or_spawn(&self.socket, &exe, notifier(ctx)),
                 None => Err(std::io::Error::other(tr!("nie wiadomo, gdzie jest program"))),
             };
             match res {
@@ -216,6 +281,10 @@ impl ControlTab {
         let mut s = c.state();
         if let Some(r) = s.refused.take() {
             self.notice = Some(refusal_text(&r));
+        }
+        if let Some(r) = s.probe_result.take() {
+            self.probe.running = false;
+            self.probe.result = Some(r);
         }
         if s.seq != self.snap.seq {
             self.snap = s.clone();
@@ -278,6 +347,21 @@ impl ControlTab {
         }
     }
 
+    /// Dla zrzutów ekranu (MILLWISE_OPEN=dialog=probe|home|unlock|goto|tcpos).
+    pub fn dev_dialog(&mut self, name: &str) {
+        self.dialog = match name {
+            "probe" => {
+                self.probe.plate = 20.0;
+                Some(Dialog::Probe)
+            }
+            "home" => Some(Dialog::Home),
+            "unlock" => Some(Dialog::Unlock),
+            "goto" => Some(Dialog::GoTo),
+            "tcpos" => Some(Dialog::ToolChangePos),
+            _ => None,
+        };
+    }
+
     /// Dla zrzutów ekranu (MILLWISE_OPEN=ports).
     pub fn dev_open_ports(&mut self) {
         self.open_ports();
@@ -298,9 +382,23 @@ impl ControlTab {
                 ui.add_space(6.0);
                 changed |= self.connection_card(ui, &ctx, m);
                 ui.add_space(8.0);
-                self.position_card(ui);
+                self.position_card(ui, &ctx, m);
+                ui.add_space(8.0);
+                self.machine_card(ui, &ctx, m);
             });
         });
+        egui::Panel::right("ctl_right").resizable(false).exact_size(450.0).show(ui, |ui| {
+            egui::ScrollArea::vertical().show(ui, |ui| {
+                ui.add_space(6.0);
+                self.jog_card(ui, &ctx, m);
+                ui.add_space(4.0);
+                self.spindle_card(ui, &ctx, m);
+                ui.add_space(4.0);
+                self.overrides_card(ui, &ctx);
+            });
+        });
+        self.jog_keys(&ctx, m);
+        self.jog_keepalive(&ctx, m);
         egui::Panel::bottom("ctl_console").resizable(true).default_size(260.0).show(ui, |ui| {
             self.console(ui, &ctx);
         });
@@ -310,6 +408,8 @@ impl ControlTab {
         });
         changed |= self.ports_window(&ctx, m);
         self.perm_window(&ctx);
+        self.dialogs(&ctx, m);
+        self.undo_toast(&ctx);
         if let Some(n) = self.notice.clone() {
             let mut open = true;
             egui::Window::new(tr!("Sterowanie"))
@@ -446,9 +546,11 @@ impl ControlTab {
         changed
     }
 
-    fn position_card(&mut self, ui: &mut egui::Ui) {
+    fn position_card(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, m: &Machine) {
         let connected = self.snap.conn.is_connected();
-        let st = &self.snap.status;
+        let can_zero = self.can_move() && self.snap.status.state.is_idle();
+        let mut zero: Option<&'static str> = None;
+        let st = self.snap.status.clone();
         ui_kit::card(ui, |ui| {
             ui_kit::title(ui, tr!("Pozycja"));
             ui.vertical_centered(|ui| {
@@ -460,6 +562,11 @@ impl ControlTab {
                     .inner_margin(egui::Margin::symmetric(12, 4))
                     .show(ui, |ui| ui.label(RichText::new(label).size(16.0).strong().color(color)));
             });
+            if connected && st.state == MachineState::Alarm {
+                if let Some(a) = self.snap.last_alarm {
+                    ui.label(RichText::new(alarm_text(a)).color(RED));
+                }
+            }
             ui.add_space(6.0);
             for (i, axis) in ["X", "Y", "Z"].iter().enumerate() {
                 ui.horizontal(|ui| {
@@ -472,11 +579,18 @@ impl ControlTab {
                         .corner_radius(4.0)
                         .inner_margin(egui::Margin::symmetric(10, 4))
                         .show(ui, |ui| {
-                            ui.set_width(ui.available_width() - 4.0);
+                            ui.set_width(ui.available_width() - 70.0);
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                                 ui.label(RichText::new(v).monospace().size(26.0).strong().color(color));
                             });
                         });
+                    let names = ["X0", "Y0", "Z0"];
+                    if touch_button(ui, names[i], None, can_zero, 58.0, TOUCH)
+                        .on_hover_text(tr!("Zero tej osi w bieżącym miejscu"))
+                        .clicked()
+                    {
+                        zero = Some(["X", "Y", "Z"][i]);
+                    }
                 });
                 if let Some(mp) = st.mpos.filter(|_| connected) {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
@@ -484,6 +598,22 @@ impl ControlTab {
                     });
                 }
             }
+            ui.add_space(4.0);
+            ui.horizontal(|ui| {
+                let w = (ui.available_width() - 16.0) / 3.0;
+                if touch_button(ui, tr!("Zero XY"), None, can_zero, w, TOUCH).clicked() {
+                    zero = Some("XY");
+                }
+                if touch_button(ui, tr!("Zero XYZ"), None, can_zero, w, TOUCH).clicked() {
+                    zero = Some("XYZ");
+                }
+                if touch_button(ui, tr!("Idź do X0 Y0"), None, can_zero, w, TOUCH)
+                    .on_hover_text(tr!("Szybki ruch do zera przedmiotu, najpierw w górę na bezpieczną wysokość"))
+                    .clicked()
+                {
+                    self.dialog = Some(Dialog::GoTo);
+                }
+            });
             ui.add_space(4.0);
             if connected {
                 ui.label(
@@ -500,6 +630,9 @@ impl ControlTab {
                 });
             }
         });
+        if let Some(axes) = zero {
+            self.set_zero(ctx, m, axes);
+        }
     }
 
     fn console(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
@@ -757,5 +890,959 @@ impl ControlTab {
         }
         let st = self.snap.status.state;
         dot_label(ui, state_color(st), true, RichText::new(format!("{machine_name} — {}", state_label(st).to_lowercase())).small().color(ui_kit::LABEL));
+    }
+}
+
+/// Opis alarmu GRBL / FluidNC dla użytkownika.
+pub fn alarm_text(code: u32) -> String {
+    match code {
+        1 => tr!("Alarm 1: zadziałał wyłącznik krańcowy w trakcie ruchu — pozycja niepewna, zbazuj maszynę.").into(),
+        2 => tr!("Alarm 2: ruch poza polem roboczym (limity programowe).").into(),
+        3 => tr!("Alarm 3: reset w trakcie ruchu — pozycja mogła się zgubić, zbazuj maszynę.").into(),
+        4 => tr!("Alarm 4: sonda była zwarta przed pomiarem.").into(),
+        5 => tr!("Alarm 5: sonda nie dotknęła płytki.").into(),
+        6 => tr!("Alarm 6: bazowanie przerwane resetem.").into(),
+        7 => tr!("Alarm 7: bazowanie przerwane — otwarte drzwi.").into(),
+        8 => tr!("Alarm 8: bazowanie — nie udało się zjechać z krańcówki.").into(),
+        9 => tr!("Alarm 9: bazowanie — nie znaleziono krańcówki.").into(),
+        10 => tr!("Alarm 10: bazowanie — druga krańcówka osi podwójnej nie zadziałała.").into(),
+        n => tr!("Alarm {}", n),
+    }
+}
+
+/// Numer układu współrzędnych dla G10 (G54 = 1 … G59 = 6).
+fn wcs_p(m: &Machine) -> u8 {
+    m.wcs.trim().trim_start_matches(['G', 'g']).parse::<u8>().ok().filter(|n| (54..=59).contains(n)).map_or(1, |n| n - 53)
+}
+
+fn wcs_name(m: &Machine) -> String {
+    format!("G{}", 53 + wcs_p(m))
+}
+
+fn num(v: f64) -> String {
+    let s = format!("{v:.3}");
+    let s = s.trim_end_matches('0').trim_end_matches('.');
+    if s == "-0" { "0".into() } else { s.to_string() }
+}
+
+/// Lista kroków z numerami w kółkach (okna sondy, bazowania...).
+fn steps(ui: &mut egui::Ui, items: &[String]) {
+    for (i, t) in items.iter().enumerate() {
+        ui.horizontal(|ui| {
+            let (r, _) = ui.allocate_exact_size(egui::vec2(28.0, 28.0), egui::Sense::hover());
+            ui.painter().circle(r.center(), 13.0, Color32::from_rgb(46, 50, 56), Stroke::new(1.0, Color32::from_rgb(74, 80, 88)));
+            ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, format!("{}", i + 1), egui::FontId::proportional(14.0), Color32::WHITE);
+            ui.label(RichText::new(t).size(15.0));
+        });
+        ui.add_space(2.0);
+    }
+}
+
+/// Pole liczby pod palec: [−] wartość [+], wartość można też wpisać.
+fn pm_row(ui: &mut egui::Ui, label: &str, v: &mut f64, step: f64, range: std::ops::RangeInclusive<f64>, unit: &str, note: &str) {
+    ui.horizontal(|ui| {
+        ui.add_sized([190.0, TOUCH], egui::Label::new(RichText::new(label).size(15.0)));
+        if touch_button(ui, "−", None, *v > *range.start(), 52.0, TOUCH).clicked() {
+            *v = (*v - step).max(*range.start());
+        }
+        ui.add_sized(
+            [120.0, TOUCH],
+            egui::DragValue::new(v).range(range.clone()).speed(step / 4.0).max_decimals(2).custom_formatter(|n, _| num(n)),
+        );
+        if touch_button(ui, "+", None, *v < *range.end(), 52.0, TOUCH).clicked() {
+            *v = (*v + step).min(*range.end());
+        }
+        ui.vertical(|ui| {
+            ui.label(RichText::new(unit).color(ui_kit::LABEL));
+            if !note.is_empty() {
+                ui.label(RichText::new(note).small().color(ui_kit::LABEL));
+            }
+        });
+    });
+}
+
+/// Przełącznik z kilku przycisków w rzędzie (wybór jednej opcji).
+fn segmented(ui: &mut egui::Ui, options: &[String], selected: &mut usize, enabled: bool, h: f32) -> bool {
+    let mut changed = false;
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 4.0;
+        let w = (ui.available_width() - 4.0 * (options.len() as f32 - 1.0)) / options.len() as f32;
+        for (i, o) in options.iter().enumerate() {
+            let on = *selected == i;
+            let b = egui::Button::selectable(on, RichText::new(o).size(15.0)).min_size(egui::vec2(w, h));
+            if ui.add_enabled(enabled, b).clicked() && !on {
+                *selected = i;
+                changed = true;
+            }
+        }
+    });
+    changed
+}
+
+/// Strzałka narysowana na przycisku (czcionka nie ma strzałek ukośnych).
+fn paint_arrow(p: &egui::Painter, c: egui::Pos2, dir: egui::Vec2, color: Color32) {
+    let d = dir.normalized();
+    let tip = c + d * 16.0;
+    let tail = c - d * 16.0;
+    let s = Stroke::new(3.0, color);
+    p.line_segment([tail, tip], s);
+    let n = egui::vec2(-d.y, d.x);
+    p.line_segment([tip, tip - d * 9.0 + n * 7.0], s);
+    p.line_segment([tip, tip - d * 9.0 - n * 7.0], s);
+}
+
+impl ControlTab {
+    /// Połączona i nie wykonuje programu (pauza programu pozwala na ruch ręczny).
+    fn can_move(&self) -> bool {
+        let blocked = self.snap.job.as_ref().is_some_and(|j| j.state.is_active() && !matches!(j.state, JobState::Paused(_)));
+        self.snap.conn.is_connected() && !blocked
+    }
+
+    fn command(&mut self, ctx: &egui::Context, lines: &[String]) {
+        self.send(ctx, Request::Command { line: lines.join("\n") });
+    }
+
+    /// Zero osi w bieżącym miejscu (G10 L20) z możliwością cofnięcia (G10 L2 ze starym przesunięciem).
+    fn set_zero(&mut self, ctx: &egui::Context, m: &Machine, axes: &str) {
+        let st = self.snap.status.clone();
+        let Some(w) = st.wpos else { return };
+        let p = wcs_p(m);
+        let mut cmd = format!("G10L20P{p}");
+        let mut undo = format!("G10L2P{p}");
+        let mut was = Vec::new();
+        for a in axes.chars() {
+            let i = match a {
+                'X' => 0,
+                'Y' => 1,
+                _ => 2,
+            };
+            cmd.push_str(&format!("{a}0"));
+            if let Some(wco) = st.wco {
+                undo.push_str(&format!("{a}{}", num(wco[i])));
+            }
+            was.push(format!("{a} {:.3}", w[i]));
+        }
+        self.command(ctx, &[cmd]);
+        let undo = if st.wco.is_some() { vec![undo] } else { Vec::new() };
+        self.undo = Some((tr!("Zero {} ustawione ({}) · było {}", axes, wcs_name(m), was.join("  ")), undo, Instant::now()));
+    }
+
+    fn undo_toast(&mut self, ctx: &egui::Context) {
+        let Some((text, cmds, t)) = self.undo.clone() else { return };
+        if t.elapsed() > UNDO_FOR {
+            self.undo = None;
+            return;
+        }
+        ctx.request_repaint_after(Duration::from_millis(500));
+        let mut undo = false;
+        let mut close = false;
+        egui::Area::new(egui::Id::unique("ctl_undo"))
+            .anchor(egui::Align2::CENTER_BOTTOM, [0.0, -300.0])
+            .show(ctx, |ui| {
+                egui::Frame::popup(ui.style()).stroke(Stroke::new(1.0, GREEN)).inner_margin(10.0).show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new(&text).size(15.0));
+                        if !cmds.is_empty() && touch_button(ui, tr!("Cofnij"), None, true, 110.0, TOUCH).clicked() {
+                            undo = true;
+                        }
+                        if touch_button(ui, "OK", None, true, 60.0, TOUCH).clicked() {
+                            close = true;
+                        }
+                    });
+                });
+            });
+        if undo {
+            self.command(ctx, &cmds);
+        }
+        if undo || close {
+            self.undo = None;
+        }
+    }
+
+    fn machine_card(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, m: &Machine) {
+        let st = self.snap.status.state;
+        let ok = self.can_move();
+        let alarm = st == MachineState::Alarm;
+        let idle = st.is_idle();
+        let mut open = None;
+        let mut unlock_now = false;
+        ui_kit::card(ui, |ui| {
+            ui_kit::title(ui, tr!("Maszyna"));
+            ui.horizontal(|ui| {
+                let w = (ui.available_width() - 8.0) / 2.0;
+                if touch_button(ui, tr!("Bazowanie"), None, ok && (idle || alarm), w, TOUCH)
+                    .on_hover_text(tr!("$H — jazda do wyłączników krańcowych; po niej pozycja maszyny jest pewna"))
+                    .clicked()
+                {
+                    open = Some(Dialog::Home);
+                }
+                let c = if alarm { Some(RED) } else { None };
+                if touch_button(ui, tr!("Odblokuj"), c, ok && alarm, w, TOUCH).clicked() {
+                    if self.snap.last_alarm.is_some() {
+                        open = Some(Dialog::Unlock);
+                    } else {
+                        unlock_now = true; // alarm po starcie: maszyna czeka na $H albo $X
+                    }
+                }
+            });
+            ui.horizontal(|ui| {
+                let w = (ui.available_width() - 8.0) / 2.0;
+                if touch_button(ui, tr!("Sonda Z"), None, ok && idle, w, TOUCH)
+                    .on_hover_text(tr!("Pomiar wysokości narzędzia płytką i zero Z"))
+                    .clicked()
+                {
+                    open = Some(Dialog::Probe);
+                }
+                let has_pos = m.tool_change_pos.is_some();
+                if touch_button(ui, tr!("Pozycja zmiany narz."), None, ok && idle && has_pos, w, TOUCH)
+                    .on_disabled_hover_text(if has_pos {
+                        tr!("Maszyna musi stać")
+                    } else {
+                        tr!("Ustaw pozycję w Maszyny › Maszyny… › Zmiana narzędzia")
+                    })
+                    .clicked()
+                {
+                    open = Some(Dialog::ToolChangePos);
+                }
+            });
+        });
+        if unlock_now {
+            self.command(ctx, &["$X".into()]);
+        }
+        if let Some(d) = open {
+            if d == Dialog::Probe {
+                if self.probe.plate <= 0.0 {
+                    self.probe.plate = if m.probe_plate > 0.0 { m.probe_plate } else { 20.0 };
+                }
+                self.probe.result = None;
+            }
+            self.dialog = Some(d);
+        }
+    }
+
+    /// Posuw ruchu ręcznego dla kierunku: Z nie szybciej niż maks. posuw Z maszyny.
+    fn feed_for(&self, m: &Machine, dir: [f64; 3]) -> f64 {
+        let f = self.jog_feed.min(m.max_feed_xy.max(100.0));
+        if dir[2] != 0.0 && dir[0] == 0.0 && dir[1] == 0.0 { f.min(m.max_feed_z.max(50.0)) } else { f }
+    }
+
+    fn jog_step(&mut self, ctx: &egui::Context, m: &Machine, dir: [f64; 3], step: f64) {
+        let feed = self.feed_for(m, dir);
+        self.send(ctx, Request::Jog { x: dir[0] * step, y: dir[1] * step, z: dir[2] * step, feed });
+    }
+
+    fn jog_card(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, m: &Machine) {
+        let st = self.snap.status.state;
+        let enabled = self.can_move() && matches!(st, MachineState::Idle | MachineState::Jog);
+        let step = STEPS[self.step];
+        let mut pressed: Option<[f64; 3]> = None;
+        let mut clicked: Option<[f64; 3]> = None;
+        let mut cancel = false;
+        let mut safe_z = false;
+        ui_kit::card(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui_kit::title(ui, tr!("Ruch ręczny"));
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let hint = if step.is_none() { tr!("ruch trwa, póki trzymasz przycisk") } else { tr!("strzałki · PgUp/PgDn = Z") };
+                    ui.label(RichText::new(hint).small().color(ui_kit::LABEL));
+                });
+            });
+            let size = egui::vec2(88.0, 64.0);
+            // (etykieta, kierunek); pusta etykieta = strzałka ukośna
+            let rows: [[(&str, [f64; 3]); 3]; 3] = [
+                [("", [-1.0, 1.0, 0.0]), ("Y+", [0.0, 1.0, 0.0]), ("", [1.0, 1.0, 0.0])],
+                [("X−", [-1.0, 0.0, 0.0]), ("", [0.0; 3]), ("X+", [1.0, 0.0, 0.0])],
+                [("", [-1.0, -1.0, 0.0]), ("Y−", [0.0, -1.0, 0.0]), ("", [1.0, -1.0, 0.0])],
+            ];
+            let z_col = [("Z+", Some([0.0, 0.0, 1.0])), ("", None), ("Z−", Some([0.0, 0.0, -1.0]))];
+            for (ri, row) in rows.iter().enumerate() {
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 8.0;
+                    ui.add_space(((ui.available_width() - (4.0 * size.x + 3.0 * 8.0 + 14.0)) / 2.0).max(0.0));
+                    for &(label, dir) in row {
+                        let stop = dir == [0.0; 3];
+                        let text = if stop { tr!("stop") } else { label };
+                        let b = egui::Button::new(RichText::new(text).size(if stop { 14.0 } else { 22.0 }).strong())
+                            .min_size(size)
+                            .corner_radius(10.0);
+                        let r = ui.add_enabled(enabled || (stop && self.snap.conn.is_connected()), b);
+                        if label.is_empty() && !stop {
+                            let c = if enabled { Color32::WHITE } else { Color32::from_gray(90) };
+                            paint_arrow(ui.painter(), r.rect.center(), egui::vec2(dir[0] as f32, -dir[1] as f32), c);
+                        }
+                        if stop {
+                            if r.clicked() {
+                                cancel = true;
+                            }
+                        } else if step.is_some() {
+                            if r.clicked() {
+                                clicked = Some(dir);
+                            }
+                        } else if r.is_pointer_button_down_on() {
+                            pressed = Some(dir);
+                        }
+                    }
+                    ui.add_space(6.0);
+                    let (label, dir) = z_col[ri];
+                    match dir {
+                        Some(dir) => {
+                            let b = egui::Button::new(RichText::new(label).size(22.0).strong()).min_size(size).corner_radius(10.0).fill(Color32::from_rgb(42, 49, 64));
+                            let r = ui.add_enabled(enabled, b);
+                            if step.is_some() {
+                                if r.clicked() {
+                                    clicked = Some(dir);
+                                }
+                            } else if r.is_pointer_button_down_on() {
+                                pressed = Some(dir);
+                            }
+                        }
+                        None => {
+                            let b = egui::Button::new(RichText::new(tr!("Z\nbezpieczne")).size(13.0)).min_size(size).corner_radius(10.0).fill(Color32::from_rgb(42, 49, 64));
+                            if ui
+                                .add_enabled(enabled && st.is_idle(), b)
+                                .on_hover_text(tr!("Z w górę do bezpiecznej wysokości z ustawień maszyny"))
+                                .clicked()
+                            {
+                                safe_z = true;
+                            }
+                        }
+                    }
+                });
+            }
+            ui.add_space(8.0);
+            ui_kit::title(ui, tr!("Krok [mm]"));
+            let opts: Vec<String> = STEPS.iter().map(|s| s.map_or(tr!("ciągły").to_string(), num)).collect();
+            let mut sel = self.step;
+            if segmented(ui, &opts, &mut sel, true, TOUCH) {
+                self.step = sel;
+            }
+            ui.add_space(6.0);
+            let feeds: Vec<f64> = JOG_FEEDS.iter().copied().filter(|&f| f <= m.max_feed_xy.max(JOG_FEEDS[0])).collect();
+            let idx = feeds.iter().position(|&f| f >= self.jog_feed).unwrap_or(feeds.len() - 1);
+            self.jog_feed = feeds[idx];
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(tr!("Posuw XY")).color(ui_kit::LABEL));
+                if touch_button(ui, "−", None, idx > 0, 48.0, TOUCH).clicked() {
+                    self.jog_feed = feeds[idx - 1];
+                }
+                egui::Frame::new().fill(Color32::from_rgb(20, 21, 24)).corner_radius(4.0).inner_margin(egui::Margin::symmetric(10, 10)).show(ui, |ui| {
+                    ui.set_width(110.0);
+                    ui.vertical_centered(|ui| ui.label(RichText::new(format!("{:.0}", self.jog_feed)).monospace().size(17.0).strong()));
+                });
+                if touch_button(ui, "+", None, idx + 1 < feeds.len(), 48.0, TOUCH).clicked() {
+                    self.jog_feed = feeds[idx + 1];
+                }
+                let zf = self.feed_for(m, [0.0, 0.0, 1.0]);
+                ui.label(RichText::new(format!("mm/min\nZ: {zf:.0}")).small().color(ui_kit::LABEL));
+            });
+        });
+        if cancel {
+            self.send(ctx, Request::JogCancel);
+        }
+        if let (Some(d), Some(s)) = (clicked, step) {
+            self.jog_step(ctx, m, d, s);
+        }
+        if safe_z {
+            if let Some(w) = self.snap.status.wpos {
+                if w[2] < m.safe_z {
+                    self.command(ctx, &[format!("G90G0Z{}", num(m.safe_z))]);
+                }
+            }
+        }
+        if pressed.is_some() {
+            self.held_now = pressed;
+        }
+    }
+
+    /// Klawiatura w zakładce: strzałki = X/Y, PgUp/PgDn = Z, Esc = stop ruchu.
+    fn jog_keys(&mut self, ctx: &egui::Context, m: &Machine) {
+        if ctx.egui_wants_keyboard_input() || !self.can_move() {
+            return;
+        }
+        use egui::Key;
+        let keys = [
+            (Key::ArrowLeft, [-1.0, 0.0, 0.0]),
+            (Key::ArrowRight, [1.0, 0.0, 0.0]),
+            (Key::ArrowUp, [0.0, 1.0, 0.0]),
+            (Key::ArrowDown, [0.0, -1.0, 0.0]),
+            (Key::PageUp, [0.0, 0.0, 1.0]),
+            (Key::PageDown, [0.0, 0.0, -1.0]),
+        ];
+        let (down, pressed, esc) = ctx.input(|i| {
+            let mut down = [0.0f64; 3];
+            let mut pressed = Vec::new();
+            for (k, d) in keys {
+                if i.key_down(k) {
+                    for a in 0..3 {
+                        down[a] += d[a];
+                    }
+                }
+                if i.key_pressed(k) {
+                    pressed.push(d);
+                }
+            }
+            (down, pressed, i.key_pressed(Key::Escape))
+        });
+        if esc {
+            self.send(ctx, Request::JogCancel);
+        }
+        match STEPS[self.step] {
+            Some(s) => {
+                for d in pressed {
+                    self.jog_step(ctx, m, d, s);
+                }
+            }
+            None => {
+                if down != [0.0; 3] && self.held_now.is_none() {
+                    self.held_now = Some(down);
+                }
+            }
+        }
+    }
+
+    /// Ruch ciągły: potwierdzanie trzymania przycisku i stop po puszczeniu.
+    fn jog_keepalive(&mut self, ctx: &egui::Context, m: &Machine) {
+        let now = self.held_now.take();
+        match (self.held, now) {
+            (Some(_), None) => {
+                self.held = None;
+                self.send(ctx, Request::JogCancel);
+            }
+            (prev, Some(d)) => {
+                if prev != Some(d) || self.held_sent.elapsed() >= JOG_KEEPALIVE {
+                    let feed = self.feed_for(m, d);
+                    self.send(ctx, Request::JogContinuous { x: d[0], y: d[1], z: d[2], feed });
+                    self.held_sent = Instant::now();
+                }
+                self.held = Some(d);
+                ctx.request_repaint_after(Duration::from_millis(50));
+            }
+            (None, None) => {}
+        }
+    }
+
+    fn spindle_card(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, m: &Machine) {
+        let st = self.snap.status.clone();
+        let ok = self.can_move() && st.state.is_idle();
+        let spindle_on = st.acc.contains('S') || st.acc.contains('C');
+        let (lo, hi) = (m.rpm_min.max(0.0), if m.rpm_max > 0.0 { m.rpm_max } else { 24000.0 });
+        if self.rpm <= 0.0 {
+            self.rpm = (hi * 0.75 / 1000.0).round() * 1000.0;
+        }
+        self.rpm = self.rpm.clamp(lo, hi);
+        let manual = m.spindle == cam_post::SpindleKind::Manual;
+        let mut cmd: Option<String> = None;
+        ui_kit::card(ui, |ui| {
+            ui_kit::title(ui, tr!("Wrzeciono i chłodzenie"));
+            if manual {
+                ui.label(RichText::new(tr!("Wrzeciono ręczne — włączasz je na frezarce.")).color(ui_kit::LABEL));
+            } else {
+                ui.horizontal(|ui| {
+                    let on_c = if spindle_on { Some(GREEN) } else { None };
+                    if touch_button(ui, tr!("Włącz"), on_c, ok, 100.0, TOUCH).on_hover_text("M3").clicked() {
+                        cmd = Some(format!("M3S{}", num(self.rpm)));
+                    }
+                    if touch_button(ui, tr!("Wyłącz"), None, self.can_move(), 100.0, TOUCH).on_hover_text("M5").clicked() {
+                        cmd = Some("M5".into());
+                    }
+                    if touch_button(ui, "−", None, self.rpm > lo, 44.0, TOUCH).clicked() {
+                        self.rpm = (self.rpm - 1000.0).max(lo);
+                    }
+                    egui::Frame::new().fill(Color32::from_rgb(20, 21, 24)).corner_radius(4.0).inner_margin(egui::Margin::symmetric(8, 10)).show(ui, |ui| {
+                        ui.set_width(70.0);
+                        ui.vertical_centered(|ui| ui.label(RichText::new(format!("{:.0}", self.rpm)).monospace().size(16.0).strong()));
+                    });
+                    if touch_button(ui, "+", None, self.rpm < hi, 44.0, TOUCH).clicked() {
+                        self.rpm = (self.rpm + 1000.0).min(hi);
+                    }
+                });
+            }
+            if m.coolant_mist || m.coolant_flood {
+                ui.horizontal(|ui| {
+                    let w = (ui.available_width() - 16.0) / 3.0;
+                    if touch_button(ui, tr!("Mgła"), st.acc.contains('M').then_some(GREEN), ok && m.coolant_mist, w, TOUCH).on_hover_text("M7").clicked() {
+                        cmd = Some("M7".into());
+                    }
+                    if touch_button(ui, tr!("Chłodziwo"), st.acc.contains('F').then_some(GREEN), ok && m.coolant_flood, w, TOUCH).on_hover_text("M8").clicked() {
+                        cmd = Some("M8".into());
+                    }
+                    if touch_button(ui, tr!("Chłodz. wył."), None, self.can_move(), w, TOUCH).on_hover_text("M9").clicked() {
+                        cmd = Some("M9".into());
+                    }
+                });
+            }
+        });
+        if let Some(c) = cmd {
+            self.command(ctx, &[c]);
+        }
+    }
+
+    fn overrides_card(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        let ok = self.snap.conn.is_connected();
+        let ov = self.snap.status.ov.unwrap_or([100, 100, 100]);
+        let mut byte = None;
+        ui_kit::card(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui_kit::title(ui, tr!("Korekty w czasie pracy"));
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.label(RichText::new(tr!("− / + = o 10%")).small().color(ui_kit::LABEL));
+                });
+            });
+            use cam_cnc::grbl::rt;
+            for (name, v, minus, plus, reset) in [
+                (tr!("Posuw"), ov[0], rt::FEED_MINUS_10, rt::FEED_PLUS_10, rt::FEED_100),
+                (tr!("Obroty"), ov[2], rt::SPINDLE_MINUS_10, rt::SPINDLE_PLUS_10, rt::SPINDLE_100),
+            ] {
+                ui.horizontal(|ui| {
+                    ui.add_sized([70.0, TOUCH], egui::Label::new(name));
+                    if touch_button(ui, "−", None, ok, 52.0, TOUCH).clicked() {
+                        byte = Some(minus);
+                    }
+                    egui::Frame::new().fill(Color32::from_rgb(20, 21, 24)).corner_radius(4.0).inner_margin(egui::Margin::symmetric(8, 10)).show(ui, |ui| {
+                        ui.set_width(110.0);
+                        let c = if v == 100 { Color32::WHITE } else { AMBER };
+                        ui.vertical_centered(|ui| ui.label(RichText::new(format!("{v}%")).monospace().size(16.0).strong().color(c)));
+                    });
+                    if touch_button(ui, "+", None, ok, 52.0, TOUCH).clicked() {
+                        byte = Some(plus);
+                    }
+                    if touch_button(ui, "100%", None, ok && v != 100, 70.0, TOUCH).clicked() {
+                        byte = Some(reset);
+                    }
+                });
+            }
+            ui.horizontal(|ui| {
+                ui.add_sized([70.0, TOUCH], egui::Label::new(tr!("Szybkie")));
+                let opts = ["25%".to_string(), "50%".to_string(), "100%".to_string()];
+                let mut sel = match ov[1] {
+                    25 => 0,
+                    50 => 1,
+                    _ => 2,
+                };
+                if segmented(ui, &opts, &mut sel, ok, TOUCH) {
+                    byte = Some([rt::RAPID_25, rt::RAPID_50, rt::RAPID_100][sel]);
+                }
+            });
+        });
+        if let Some(b) = byte {
+            self.send(ctx, Request::Realtime { byte: b });
+        }
+    }
+
+    fn dialogs(&mut self, ctx: &egui::Context, m: &Machine) {
+        let Some(d) = self.dialog else { return };
+        let title = match d {
+            Dialog::Probe => tr!("Sonda Z — pomiar wysokości narzędzia"),
+            Dialog::Home => tr!("Bazowanie maszyny"),
+            Dialog::Unlock => tr!("Odblokuj maszynę po alarmie"),
+            Dialog::GoTo => tr!("Idź do X0 Y0"),
+            Dialog::ToolChangePos => tr!("Pozycja zmiany narzędzia"),
+        };
+        let mut open = true;
+        let mut close = false;
+        let mut next: Option<Dialog> = None;
+        let mut send: Vec<String> = Vec::new();
+        let mut req: Option<Request> = None;
+        egui::Window::new(RichText::new(title).size(17.0))
+            .id(egui::Id::unique("ctl_dialog"))
+            .open(&mut open)
+            .collapsible(false)
+            .resizable(false)
+            .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+            .show(ctx, |ui| {
+                ui.set_width(720.0);
+                match d {
+                    Dialog::Probe => self.probe_ui(ui, m, &mut close, &mut send, &mut req),
+                    Dialog::Home => {
+                        ui.label(RichText::new(tr!("Maszyna pojedzie do wyłączników krańcowych: najpierw Z w górę, potem X i Y. Po bazowaniu pozycja jest pewna, a zapisane zero znów pasuje.")).size(15.0));
+                        ui.add_space(6.0);
+                        steps(ui, &[tr!("Usuń z drogi płytkę sondy, zaciski i ręce.").into(), tr!("Narzędzie nie może stać w materiale.").into()]);
+                        let fluidnc = matches!(&self.snap.conn, ConnState::Connected { firmware, .. } if firmware.fluidnc);
+                        if fluidnc {
+                            ui.add_space(4.0);
+                            let opts = [tr!("Wszystkie osie").to_string(), tr!("Tylko Z").into(), tr!("Tylko X").into(), tr!("Tylko Y").into()];
+                            let mut sel = self.home_axes;
+                            segmented(ui, &opts, &mut sel, true, TOUCH);
+                            self.home_axes = sel;
+                        } else {
+                            self.home_axes = 0;
+                        }
+                        ui.add_space(8.0);
+                        ui.horizontal(|ui| {
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                if touch_button(ui, tr!("Bazuj"), Some(BLUE), true, 200.0, TOUCH_BIG).clicked() {
+                                    send.push(["$H", "$HZ", "$HX", "$HY"][self.home_axes].into());
+                                    close = true;
+                                }
+                                if touch_button(ui, tr!("Anuluj"), None, true, 120.0, TOUCH).clicked() {
+                                    close = true;
+                                }
+                            });
+                        });
+                    }
+                    Dialog::Unlock => {
+                        let a = self.snap.last_alarm.map(alarm_text).unwrap_or_else(|| tr!("Maszyna jest w alarmie.").into());
+                        egui::Frame::new().fill(RED.gamma_multiply(0.12)).stroke(Stroke::new(1.0, RED)).corner_radius(8.0).inner_margin(12.0).show(ui, |ui| {
+                            ui.set_width(ui.available_width());
+                            ui.label(RichText::new(a).size(15.0).color(Color32::from_rgb(241, 176, 173)));
+                        });
+                        ui.add_space(6.0);
+                        ui.label(RichText::new(tr!("Po tym alarmie maszyna może nie wiedzieć, gdzie jest. Najbezpieczniej zbazować ją od nowa.")).size(15.0));
+                        ui.label(RichText::new(tr!("„Tylko odblokuj” ($X) zdejmuje blokadę bez bazowania — gdy chcesz ręcznie zjechać z krańcówki.")).small().color(ui_kit::LABEL));
+                        ui.add_space(8.0);
+                        ui.horizontal(|ui| {
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                if touch_button(ui, tr!("Bazuj (zalecane)"), Some(BLUE), true, 220.0, TOUCH_BIG).clicked() {
+                                    next = Some(Dialog::Home);
+                                }
+                                if touch_button(ui, tr!("Tylko odblokuj ($X)"), None, true, 200.0, TOUCH).clicked() {
+                                    send.push("$X".into());
+                                    close = true;
+                                }
+                                if touch_button(ui, tr!("Anuluj"), None, true, 120.0, TOUCH).clicked() {
+                                    close = true;
+                                }
+                            });
+                        });
+                    }
+                    Dialog::GoTo => {
+                        let z = self.snap.status.wpos.map_or(0.0, |w| w[2]);
+                        let up = z < m.safe_z;
+                        let first = if up {
+                            tr!("Z w górę do bezpiecznej wysokości (Z {} nad zerem)", num(m.safe_z))
+                        } else {
+                            tr!("Z zostaje — jest wyżej niż {} mm", num(m.safe_z))
+                        };
+                        steps(ui, &[first, tr!("X/Y do X0 Y0 ({})", wcs_name(m))]);
+                        ui.add_space(4.0);
+                        ui.label(RichText::new(tr!("Na koniec Z")).color(ui_kit::LABEL));
+                        let opts = [tr!("Zostaje na bezpiecznej").to_string(), tr!("Zjedź do Z0").into()];
+                        let mut sel = usize::from(self.goto_z0);
+                        segmented(ui, &opts, &mut sel, true, TOUCH);
+                        self.goto_z0 = sel == 1;
+                        ui.add_space(8.0);
+                        ui.horizontal(|ui| {
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                if touch_button(ui, tr!("Jedź"), Some(BLUE), true, 200.0, TOUCH_BIG).clicked() {
+                                    send.push("G90".into());
+                                    if up {
+                                        send.push(format!("G0Z{}", num(m.safe_z)));
+                                    }
+                                    send.push("G0X0Y0".into());
+                                    if self.goto_z0 {
+                                        send.push("G0Z0".into());
+                                    }
+                                    close = true;
+                                }
+                                if touch_button(ui, tr!("Anuluj"), None, true, 120.0, TOUCH).clicked() {
+                                    close = true;
+                                }
+                            });
+                        });
+                    }
+                    Dialog::ToolChangePos => {
+                        let Some([x, y, z]) = m.tool_change_pos else {
+                            close = true;
+                            return;
+                        };
+                        ui.label(RichText::new(tr!("Wrzeciono stanie, potem Z w górę i ruch do pozycji z ustawień maszyny {}:", m.name)).size(15.0));
+                        ui.add_space(4.0);
+                        ui.horizontal(|ui| {
+                            for (a, v) in [("X", x), ("Y", y), ("Z", z)] {
+                                egui::Frame::new().fill(Color32::from_rgb(20, 21, 24)).corner_radius(4.0).inner_margin(10.0).show(ui, |ui| {
+                                    ui.set_width(200.0);
+                                    ui.vertical_centered(|ui| ui.label(RichText::new(format!("{a} {}", num(v))).monospace().size(17.0).strong()));
+                                });
+                            }
+                        });
+                        ui.label(RichText::new(tr!("Współrzędne maszyny (G53). Zmienisz je w Maszyny › Maszyny… › Zmiana narzędzia.")).small().color(ui_kit::LABEL));
+                        ui.add_space(8.0);
+                        let mz = self.snap.status.mpos.map_or(z, |p| p[2]);
+                        ui.horizontal(|ui| {
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                if touch_button(ui, tr!("Jedź"), Some(BLUE), true, 200.0, TOUCH_BIG).clicked() {
+                                    send.push("M5".into());
+                                    send.push(format!("G53G0Z{}", num(z.max(mz))));
+                                    send.push(format!("G53G0X{}Y{}", num(x), num(y)));
+                                    if z < mz {
+                                        send.push(format!("G53G0Z{}", num(z)));
+                                    }
+                                    close = true;
+                                }
+                                if touch_button(ui, tr!("Anuluj"), None, true, 120.0, TOUCH).clicked() {
+                                    close = true;
+                                }
+                            });
+                        });
+                    }
+                }
+            });
+        if !send.is_empty() {
+            self.command(ctx, &send);
+        }
+        if let Some(r) = req {
+            self.send(ctx, r);
+        }
+        if !open || close {
+            self.dialog = None;
+        }
+        if let Some(n) = next {
+            self.dialog = Some(n);
+        }
+    }
+
+    fn probe_ui(&mut self, ui: &mut egui::Ui, m: &Machine, close: &mut bool, send: &mut Vec<String>, req: &mut Option<Request>) {
+        let st = self.snap.status.clone();
+        if self.probe.running {
+            ui.add_space(20.0);
+            ui.vertical_centered(|ui| {
+                let z = st.wpos.map_or("—".into(), |w| format!("{:.2}", w[2]));
+                ui.label(RichText::new(tr!("Szukam płytki… Z {}", z)).size(18.0));
+                ui.add_space(8.0);
+                ui.spinner();
+                ui.add_space(8.0);
+                ui.label(RichText::new(tr!("Szybki pomiar, cofnięcie o 2 mm i drugi, wolny pomiar.")).small().color(ui_kit::LABEL));
+                ui.add_space(12.0);
+                if touch_button(ui, tr!("Przerwij"), Some(RED), true, 200.0, TOUCH_BIG).clicked() {
+                    *req = Some(Request::Stop);
+                }
+            });
+            ui.add_space(10.0);
+            return;
+        }
+        if let Some(result) = self.probe.result.clone() {
+            match result {
+                ProbeResult::Touched { z, spread, zero_set } => {
+                    let head = if zero_set {
+                        tr!("Zmierzono. Z0 ustawione na powierzchni materiału (płytka {} mm).", num(self.probe.used_plate))
+                    } else {
+                        tr!("Zmierzono. Zero Z bez zmian.").into()
+                    };
+                    egui::Frame::new().fill(GREEN.gamma_multiply(0.12)).stroke(Stroke::new(1.0, GREEN)).corner_radius(8.0).inner_margin(12.0).show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        ui.label(RichText::new(head).size(16.0).color(Color32::from_rgb(169, 226, 187)));
+                    });
+                    egui::Grid::new("probe_res").num_columns(2).spacing([16.0, 6.0]).show(ui, |ui| {
+                        ui.label(RichText::new(tr!("Dotyk płytki (maszyna)")).color(ui_kit::LABEL));
+                        ui.label(RichText::new(format!("Z {z:.3}")).monospace().strong());
+                        ui.end_row();
+                        ui.label(RichText::new(tr!("Różnica dwóch pomiarów")).color(ui_kit::LABEL));
+                        ui.label(RichText::new(format!("{spread:.3} mm")).monospace().strong());
+                        ui.end_row();
+                        ui.label(RichText::new(tr!("Narzędzie teraz")).color(ui_kit::LABEL));
+                        ui.label(RichText::new(tr!("5 mm nad płytką")).strong());
+                        ui.end_row();
+                    });
+                    if spread > 0.05 {
+                        ui.label(RichText::new(tr!("Duża różnica między pomiarami — sprawdź, czy płytka leży płasko, a frez jest czysty.")).color(AMBER));
+                    }
+                    ui.add_space(6.0);
+                    egui::Frame::new().fill(RED.gamma_multiply(0.12)).stroke(Stroke::new(1.0, RED)).corner_radius(8.0).inner_margin(12.0).show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        ui.label(RichText::new(tr!("Zdejmij płytkę i krokodylek przed startem programu.")).size(16.0).strong().color(Color32::from_rgb(241, 176, 173)));
+                    });
+                }
+                other => {
+                    let text = match other {
+                        ProbeResult::Missed => tr!("Sonda nie dotknęła płytki na drodze {} mm. Maszyna jest w alarmie — odblokuj ją i sprawdź przewód sondy.", num(self.probe.max_travel)),
+                        ProbeResult::Failed { code } => tr!("Sterownik odrzucił pomiar (error:{}). Czy sonda nie była zwarta przed startem?", code),
+                        _ => tr!("Pomiar przerwany.").into(),
+                    };
+                    egui::Frame::new().fill(RED.gamma_multiply(0.12)).stroke(Stroke::new(1.0, RED)).corner_radius(8.0).inner_margin(12.0).show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        ui.label(RichText::new(text).size(15.0).color(Color32::from_rgb(241, 176, 173)));
+                    });
+                    if st.state == MachineState::Alarm && touch_button(ui, tr!("Odblokuj ($X)"), None, true, 200.0, TOUCH).clicked() {
+                        send.push("$X".into());
+                    }
+                }
+            }
+            ui.add_space(8.0);
+            ui.horizontal(|ui| {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if touch_button(ui, tr!("Gotowe, płytka zdjęta"), Some(GREEN), true, 240.0, TOUCH_BIG).clicked() {
+                        *close = true;
+                    }
+                    if touch_button(ui, tr!("Zmierz ponownie"), None, true, 180.0, TOUCH).clicked() {
+                        self.probe.result = None;
+                    }
+                });
+            });
+            return;
+        }
+
+        ui.horizontal_top(|ui| {
+            let (r, _) = ui.allocate_exact_size(egui::vec2(220.0, 230.0), egui::Sense::hover());
+            paint_probe(ui.painter(), r, self.probe.plate);
+            ui.vertical(|ui| {
+                steps(
+                    ui,
+                    &[
+                        tr!("Połóż płytkę na materiale, pod frezem.").into(),
+                        tr!("Przypnij krokodylek do frezu.").into(),
+                        tr!("Sprawdź: dotknij płytką frezu — lampka musi się zapalić.").into(),
+                    ],
+                );
+                let touched = st.pins.contains('P');
+                ui.horizontal(|ui| {
+                    ui.add_space(36.0);
+                    egui::Frame::new()
+                        .fill(Color32::from_rgb(23, 25, 28))
+                        .stroke(Stroke::new(1.0, if touched { GREEN } else { Color32::from_rgb(74, 80, 88) }))
+                        .corner_radius(8.0)
+                        .inner_margin(egui::Margin::symmetric(14, 8))
+                        .show(ui, |ui| {
+                            let (t, c) = if touched { (tr!("Sonda: zwarta"), GREEN) } else { (tr!("Sonda: otwarta"), Color32::from_gray(110)) };
+                            dot_label(ui, c, true, RichText::new(t).size(15.0).strong());
+                        });
+                });
+            });
+        });
+        ui.add_space(6.0);
+        pm_row(ui, tr!("Grubość płytki"), &mut self.probe.plate, 0.1, 0.0..=100.0, "mm", tr!("z ustawień maszyny"));
+        pm_row(ui, tr!("Maks. zjazd w dół"), &mut self.probe.max_travel, 5.0, 5.0..=150.0, "mm", tr!("dalej — przerwie z błędem"));
+        let slow = tr!("drugi, dokładny: {}", num((self.probe.feed / 4.0).max(10.0)));
+        pm_row(ui, tr!("Posuw szukania"), &mut self.probe.feed, 25.0, 25.0..=500.0, "mm/min", &slow);
+        ui.horizontal(|ui| {
+            ui.add_sized([190.0, TOUCH], egui::Label::new(RichText::new(tr!("Po pomiarze")).size(15.0)));
+            let opts = [tr!("Ustaw Z0 na materiale").to_string(), tr!("Tylko zmierz (bez zmiany zera)").into()];
+            let mut sel = usize::from(!self.probe.set_zero);
+            segmented(ui, &opts, &mut sel, true, TOUCH);
+            self.probe.set_zero = sel == 0;
+        });
+        ui.add_space(8.0);
+        let can = self.can_move() && st.state.is_idle() && !st.pins.contains('P');
+        ui.horizontal(|ui| {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if touch_button(ui, tr!("Zmierz"), Some(BLUE), can, 200.0, TOUCH_BIG)
+                    .on_disabled_hover_text(tr!("Maszyna musi stać, a sonda nie może być zwarta"))
+                    .clicked()
+                {
+                    let p = &self.probe;
+                    *req = Some(Request::ProbeZ(ProbeParams {
+                        max_travel: p.max_travel,
+                        feed: p.feed,
+                        slow_feed: (p.feed / 4.0).max(10.0),
+                        plate: p.plate,
+                        set_zero: p.set_zero.then(|| wcs_p(m)),
+                        retract: 5.0,
+                    }));
+                    self.probe.used_plate = p.plate;
+                    self.probe.running = true;
+                }
+                if touch_button(ui, tr!("Anuluj"), None, true, 120.0, TOUCH).clicked() {
+                    *close = true;
+                }
+            });
+        });
+    }
+}
+
+/// Rysunek: wrzeciono, frez, krokodylek, płytka na materiale i jej grubość.
+fn paint_probe(p: &egui::Painter, r: egui::Rect, plate: f64) {
+    let o = r.min;
+    let at = |x: f32, y: f32| o + egui::vec2(x, y);
+    let rect = |x: f32, y: f32, w: f32, h: f32| egui::Rect::from_min_size(at(x, y), egui::vec2(w, h));
+    p.rect(rect(75.0, 5.0, 70.0, 68.0), 6.0, Color32::from_rgb(58, 63, 71), Stroke::new(1.0, Color32::from_rgb(92, 100, 112)), egui::StrokeKind::Inside);
+    p.text(at(110.0, 39.0), egui::Align2::CENTER_CENTER, tr!("wrzeciono"), egui::FontId::proportional(11.0), ui_kit::LABEL);
+    p.rect_filled(rect(99.0, 73.0, 22.0, 18.0), 0.0, Color32::from_rgb(125, 133, 143));
+    p.rect_filled(rect(104.0, 91.0, 12.0, 62.0), 0.0, Color32::from_rgb(199, 204, 210));
+    let wire = Stroke::new(2.5, Color32::from_rgb(224, 80, 80));
+    p.circle_filled(at(116.0, 113.0), 5.0, Color32::from_rgb(224, 80, 80));
+    p.add(egui::Shape::CubicBezier(egui::epaint::CubicBezierShape::from_points_stroke(
+        [at(116.0, 113.0), at(165.0, 113.0), at(185.0, 145.0), at(178.0, 182.0)],
+        false,
+        Color32::TRANSPARENT,
+        wire,
+    )));
+    p.text(at(150.0, 103.0), egui::Align2::LEFT_CENTER, tr!("krokodylek"), egui::FontId::proportional(11.0), Color32::from_rgb(224, 112, 112));
+    p.rect(rect(60.0, 182.0, 120.0, 20.0), 3.0, Color32::from_rgb(201, 162, 74), Stroke::new(1.0, Color32::from_rgb(224, 192, 112)), egui::StrokeKind::Inside);
+    p.text(at(120.0, 192.0), egui::Align2::CENTER_CENTER, tr!("płytka"), egui::FontId::proportional(11.0), Color32::from_rgb(42, 32, 16));
+    p.rect(rect(5.0, 202.0, 210.0, 26.0), 0.0, Color32::from_rgb(43, 47, 53), Stroke::new(1.0, Color32::from_rgb(69, 75, 84)), egui::StrokeKind::Inside);
+    p.text(at(110.0, 215.0), egui::Align2::CENTER_CENTER, tr!("materiał"), egui::FontId::proportional(11.0), ui_kit::LABEL);
+    let dim = Stroke::new(1.0, Color32::from_rgb(224, 192, 112));
+    p.line_segment([at(190.0, 182.0), at(190.0, 202.0)], dim);
+    p.line_segment([at(185.0, 182.0), at(195.0, 182.0)], dim);
+    p.line_segment([at(185.0, 202.0), at(195.0, 202.0)], dim);
+    p.text(at(198.0, 192.0), egui::Align2::LEFT_CENTER, num(plate), egui::FontId::proportional(11.0), Color32::from_rgb(224, 192, 112));
+    paint_arrow(p, at(110.0, 168.0), egui::vec2(0.0, 1.0), GREEN);
+}
+
+#[cfg(test)]
+mod tests {
+    //! Logika zakładki na prawdziwym procesie sterującym (w wątku) i symulatorze:
+    //! ruch ciągły z podtrzymaniem i puszczeniem, zero z cofnięciem, sonda.
+    use super::*;
+    use cam_cnc::server::{self, ServerOptions};
+
+    fn wait(tab: &mut ControlTab, secs: f64, cond: impl Fn(&ControlTab) -> bool) -> bool {
+        let deadline = Instant::now() + Duration::from_secs_f64(secs);
+        while Instant::now() < deadline {
+            tab.refresh();
+            if cond(tab) {
+                return true;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        false
+    }
+
+    fn wpos(tab: &ControlTab) -> [f64; 3] {
+        tab.snap.status.wpos.unwrap_or([f64::NAN; 3])
+    }
+
+    #[test]
+    fn jog_zero_undo_and_probe_through_the_control_process() {
+        let path = std::env::temp_dir().join(format!("millwise-ui-test-{}.sock", std::process::id()));
+        let p = path.clone();
+        std::thread::spawn(move || server::run(&p, ServerOptions { idle_exit: Duration::from_millis(500) }));
+        let ctx = egui::Context::default();
+        let mut tab = ControlTab::new(true, false);
+        tab.socket = path.clone();
+        for _ in 0..100 {
+            tab.attach(&ctx);
+            if tab.client.is_some() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert!(tab.client.is_some(), "brak procesu sterującego");
+        let m = Machine { port: "sim:grbl?unlocked=1&speed=1".into(), ..Machine::default() };
+        tab.connect(&ctx, &m);
+        assert!(wait(&mut tab, 3.0, |t| t.snap.conn.is_connected() && t.snap.status.state.is_idle()));
+        assert!(tab.locks_machine());
+
+        // ruch ciągły: „palec” na X+ przez 0,8 s, potem puszczony
+        tab.step = STEPS.len() - 1;
+        tab.jog_feed = 600.0;
+        let x0 = wpos(&tab)[0];
+        for _ in 0..8 {
+            tab.held_now = Some([1.0, 0.0, 0.0]);
+            tab.jog_keepalive(&ctx, &m);
+            std::thread::sleep(Duration::from_millis(100));
+            tab.refresh();
+        }
+        tab.jog_keepalive(&ctx, &m); // brak przycisku w tej klatce = puszczony
+        assert!(wait(&mut tab, 1.0, |t| t.snap.status.state.is_idle()), "ruch nie stanął po puszczeniu");
+        let moved = wpos(&tab)[0] - x0;
+        assert!(moved > 4.0 && moved < 11.0, "przejechane {moved} mm");
+
+        // zero XY i cofnięcie
+        let before = wpos(&tab);
+        tab.set_zero(&ctx, &m, "XY");
+        assert!(wait(&mut tab, 2.0, |t| wpos(t)[0].abs() < 1e-6 && wpos(t)[1].abs() < 1e-6));
+        let (_, undo, _) = tab.undo.clone().expect("brak cofnięcia");
+        tab.command(&ctx, &undo);
+        assert!(wait(&mut tab, 2.0, |t| (wpos(t)[0] - before[0]).abs() < 1e-3 && (wpos(t)[1] - before[1]).abs() < 1e-3), "{:?} != {before:?}", wpos(&tab));
+
+        // sonda: zero Z na powierzchni pod płytką 20 mm, potem 5 mm w górę
+        let req = Request::ProbeZ(ProbeParams { max_travel: 40.0, feed: 600.0, slow_feed: 150.0, plate: 20.0, set_zero: Some(1), retract: 5.0 });
+        tab.send(&ctx, req);
+        assert!(wait(&mut tab, 15.0, |t| t.probe.result.is_some()));
+        assert!(matches!(tab.probe.result, Some(ProbeResult::Touched { zero_set: true, .. })), "{:?}", tab.probe.result);
+        assert!(wait(&mut tab, 5.0, |t| t.snap.status.state.is_idle() && (wpos(t)[2] - 25.0).abs() < 1e-3), "{:?}", wpos(&tab));
+
+        tab.send(&ctx, Request::Disconnect);
+        assert!(wait(&mut tab, 2.0, |t| !t.locks_machine()));
     }
 }

@@ -108,7 +108,8 @@ impl SimController {
         s
     }
 
-    /// Adres `sim:grbl` / `sim:fluidnc`, opcjonalnie `?speed=50`.
+    /// Adres `sim:grbl` / `sim:fluidnc`, opcjonalnie `?speed=50&unlocked=1`
+    /// (`unlocked` — start bez alarmu, jak maszyna bez bazowania).
     pub fn from_address(addr: &str) -> Option<Self> {
         let rest = addr.strip_prefix("sim:")?;
         let (kind, query) = rest.split_once('?').unwrap_or((rest, ""));
@@ -122,7 +123,13 @@ impl SimController {
             .find_map(|kv| kv.strip_prefix("speed="))
             .and_then(|v| v.parse().ok())
             .unwrap_or(1.0);
-        Some(SimController::new(fluidnc, speed))
+        let mut s = SimController::new(fluidnc, speed);
+        if query.split('&').any(|kv| kv == "unlocked=1") {
+            s.alarm = false;
+            s.out.clear();
+            s.welcome();
+        }
+        Some(s)
     }
 
     fn say(&mut self, s: &str) {
@@ -318,6 +325,7 @@ impl SimController {
         let mut probe = false;
         let mut mode = self.motion_mode;
         let mut p_word = None;
+        let mut l_word = None;
         for &(c, v) in &words {
             match (c, v) {
                 ('G', g) if g == 53.0 => machine = true,
@@ -343,7 +351,7 @@ impl SimController {
                 ('F', f) => self.feed = f,
                 ('S', s) => self.rpm = s,
                 ('T', _) | ('N', _) => {}
-                ('L', _) => {}
+                ('L', l) => l_word = Some(l),
                 ('P', p) => p_word = Some(p),
                 ('I' | 'J' | 'R', _) => {}
                 ('X' | 'Y' | 'Z', _) => has_axis = true,
@@ -360,11 +368,11 @@ impl SimController {
             })
             .collect();
         if g10 {
-            // G10 L20 P1 X.. — zero przedmiotu w bieżącym miejscu
+            // G10 L20 P1 X.. — bieżące miejsce ma mieć X..; G10 L2 P1 X.. — przesunięcie wprost
             let _ = p_word;
             let pos = self.mpos;
             for (i, v) in axes {
-                self.wco[i] = pos[i] - v;
+                self.wco[i] = if l_word == Some(2.0) { v } else { pos[i] - v };
             }
             return Ok(());
         }

@@ -205,4 +205,85 @@ fn second_connect_is_refused_one_machine_at_a_time() {
     log.extend(e.take_events());
     assert!(log.iter().any(|ev| matches!(ev, Event::Refused { reason: Refusal::AlreadyConnected { port } } if port.starts_with("sim:grbl"))));
     assert!(matches!(e.conn(), ConnState::Connected { firmware, .. } if !firmware.fluidnc));
+    // ten sam port jeszcze raz (drugie okno): bez odmowy, połączenie zostaje
+    log.clear();
+    e.handle(Request::Connect { port: "sim:grbl?speed=50".into(), baud: 115200, auto_tool_change: false });
+    log.extend(e.take_events());
+    assert!(!log.iter().any(|ev| matches!(ev, Event::Refused { .. })));
+    assert!(e.is_connected());
+}
+
+fn wx(e: &Engine) -> f64 {
+    e.status().wpos.unwrap()[0]
+}
+
+#[test]
+fn continuous_jog_runs_while_kept_alive_and_stops_by_itself() {
+    let (mut e, mut log) = ready("sim:grbl?speed=1", false);
+    let x0 = wx(&e);
+    // „palec na przycisku” przez 1 s: ponawianie co 100 ms, 600 mm/min = 10 mm/s
+    for _ in 0..10 {
+        e.handle(Request::JogContinuous { x: 1.0, y: 0.0, z: 0.0, feed: 600.0 });
+        run_until(&mut e, &mut log, 0.1, |_, _| false);
+    }
+    let moved = wx(&e) - x0;
+    assert!(moved > 6.0 && moved < 13.0, "przejechane {moved} mm");
+    // okno przestaje potwierdzać (zawieszone) — ruch musi stanąć sam
+    assert!(run_until(&mut e, &mut log, 2.0, |e, _| e.status().state == MachineState::Idle));
+    let stop = wx(&e);
+    assert!(stop - x0 < 10.0 + 6.0 + 2.5, "za daleko po puszczeniu: {}", stop - x0);
+    run_until(&mut e, &mut log, 0.5, |_, _| false);
+    assert_eq!(wx(&e), stop, "po zatrzymaniu maszyna stoi");
+    assert!(!log.iter().any(|ev| matches!(ev, Event::Console { line } if line.kind != LineKind::Received && line.text.starts_with("error"))));
+}
+
+#[test]
+fn jog_cancel_stops_continuous_jog_at_once() {
+    let (mut e, mut log) = ready("sim:grbl?speed=1", false);
+    for _ in 0..5 {
+        e.handle(Request::JogContinuous { x: 0.0, y: -1.0, z: 0.0, feed: 1200.0 });
+        run_until(&mut e, &mut log, 0.1, |_, _| false);
+    }
+    e.handle(Request::JogCancel);
+    assert!(run_until(&mut e, &mut log, 0.4, |e, _| e.status().state == MachineState::Idle), "{:?}", e.status().state);
+    let y = e.status().wpos.unwrap()[1];
+    run_until(&mut e, &mut log, 0.4, |_, _| false);
+    assert_eq!(e.status().wpos.unwrap()[1], y);
+}
+
+fn probe_params(max_travel: f64) -> ProbeParams {
+    ProbeParams { max_travel, feed: 200.0, slow_feed: 50.0, plate: 20.0, set_zero: Some(1), retract: 5.0 }
+}
+
+#[test]
+fn probe_sets_zero_on_the_surface_under_the_plate() {
+    let (mut e, mut log) = ready("sim:grbl?speed=50", false);
+    e.handle(Request::ProbeZ(probe_params(40.0)));
+    assert!(run_until(&mut e, &mut log, 10.0, |_, log| log.iter().any(|ev| matches!(ev, Event::ProbeResult { .. }))));
+    let Some(Event::ProbeResult { result }) = log.iter().find(|ev| matches!(ev, Event::ProbeResult { .. })) else { unreachable!() };
+    let ProbeResult::Touched { z, spread, zero_set } = result else { panic!("{result:?}") };
+    assert!((z - -32.417).abs() < 1e-9 && *spread < 1e-9 && *zero_set);
+    // płytka 20 mm, odjazd 5 mm: narzędzie 25 mm nad powierzchnią
+    assert!(run_until(&mut e, &mut log, 5.0, |e, _| e.status().state == MachineState::Idle
+        && e.status().wpos.is_some_and(|w| (w[2] - 25.0).abs() < 1e-6)), "{:?}", e.status().wpos);
+}
+
+#[test]
+fn probe_that_misses_the_plate_reports_it() {
+    let (mut e, mut log) = ready("sim:grbl?speed=50", false);
+    e.handle(Request::ProbeZ(probe_params(10.0)));
+    assert!(run_until(&mut e, &mut log, 10.0, |_, log| log.iter().any(|ev| matches!(ev, Event::ProbeResult { .. }))));
+    assert!(log.iter().any(|ev| matches!(ev, Event::ProbeResult { result: ProbeResult::Missed })));
+}
+
+#[test]
+fn probe_is_refused_when_the_machine_is_not_idle() {
+    let mut e = Engine::new();
+    e.poll_interval = Duration::from_millis(20);
+    let mut log = Vec::new();
+    e.handle(Request::Connect { port: "sim:grbl".into(), baud: 115200, auto_tool_change: false });
+    assert!(run_until(&mut e, &mut log, 3.0, |e, _| e.status().state == MachineState::Alarm));
+    e.handle(Request::ProbeZ(probe_params(40.0)));
+    log.extend(e.take_events());
+    assert!(log.iter().any(|ev| matches!(ev, Event::Refused { reason: Refusal::NotIdle })));
 }

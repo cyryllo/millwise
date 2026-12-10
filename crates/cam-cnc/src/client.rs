@@ -28,6 +28,10 @@ pub struct Snapshot {
     pub ports: Option<Vec<PortInfo>>,
     /// Ostatni pomiar sondą: pozycja maszynowa i czy dotknęła.
     pub probe: Option<([f64; 3], bool)>,
+    /// Wynik ostatniej procedury pomiaru Z (okno pokazuje go i czyści).
+    pub probe_result: Option<ProbeResult>,
+    /// Numer ostatniego alarmu (z konsoli), do opisu w oknie.
+    pub last_alarm: Option<u32>,
     /// Ostatnia odmowa (okno pokazuje ją i czyści).
     pub refused: Option<Refusal>,
     /// Rośnie przy każdej zmianie.
@@ -49,6 +53,9 @@ impl Snapshot {
             Event::Conn { conn } => self.conn = conn,
             Event::Status { status } => self.status = status,
             Event::Console { line } => {
+                if line.kind == LineKind::Alarm {
+                    self.last_alarm = line.text.strip_prefix("ALARM:").and_then(|c| c.trim().parse().ok());
+                }
                 if self.console.len() >= CONSOLE_KEEP {
                     self.console.pop_front();
                 }
@@ -57,6 +64,7 @@ impl Snapshot {
             Event::ConsoleHistory { lines } => self.console = lines.into(),
             Event::Job { job } => self.job = job,
             Event::Probe { pos, ok } => self.probe = Some((pos, ok)),
+            Event::ProbeResult { result } => self.probe_result = Some(result),
             Event::Refused { reason } => self.refused = Some(reason),
             Event::Bye => self.alive = false,
         }

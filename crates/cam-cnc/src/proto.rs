@@ -20,7 +20,13 @@ pub enum Request {
     Realtime { byte: u8 },
     /// Ruch ręczny o podany odcinek [mm] z posuwem [mm/min].
     Jog { x: f64, y: f64, z: f64, feed: f64 },
+    /// Ruch ciągły w kierunku (x, y, z ∈ −1…1), dopóki okno ponawia to żądanie
+    /// (co ~150 ms). Bez ponowienia przez 0,6 s ruch staje sam.
+    JogContinuous { x: f64, y: f64, z: f64, feed: f64 },
+    /// Zatrzymaj ruch ręczny (także ciągły).
     JogCancel,
+    /// Pomiar Z sondą (płytką): szybki, cofnięcie, wolny; opcjonalnie zero Z.
+    ProbeZ(ProbeParams),
     /// Zamrożona kopia programu do wykonania.
     LoadJob { name: String, lines: Vec<String> },
     /// Start od linii (0 = od początku).
@@ -46,6 +52,8 @@ pub enum Event {
     ConsoleHistory { lines: Vec<ConsoleLine> },
     Job { job: Option<JobInfo> },
     Probe { pos: [f64; 3], ok: bool },
+    /// Wynik procedury [`Request::ProbeZ`].
+    ProbeResult { result: ProbeResult },
     Refused { reason: Refusal },
     /// Proces sterujący kończy pracę.
     Bye,
@@ -165,10 +173,39 @@ pub struct JobInfo {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ProbeParams {
+    /// Najdalszy zjazd w dół [mm]; dalej pomiar kończy się błędem.
+    pub max_travel: f64,
+    /// Posuw szybkiego i wolnego (dokładnego) pomiaru [mm/min].
+    pub feed: f64,
+    pub slow_feed: f64,
+    /// Grubość płytki [mm].
+    pub plate: f64,
+    /// Ustaw zero Z na powierzchni pod płytką w układzie P (1 = G54…); `None` = tylko zmierz.
+    pub set_zero: Option<u8>,
+    /// Odjazd w górę po pomiarze [mm].
+    pub retract: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub enum ProbeResult {
+    /// Z maszynowe dotknięcia płytki (wolny pomiar) i różnica między pomiarami [mm].
+    Touched { z: f64, spread: f64, zero_set: bool },
+    /// Sonda nie dotknęła płytki na całej drodze.
+    Missed,
+    /// Sterownik odrzucił polecenie (np. sonda zwarta przed startem).
+    Failed { code: u32 },
+    /// Przerwane (alarm, stop, zerwane połączenie).
+    Aborted,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum Refusal {
     NotConnected,
     /// Program pracuje — polecenie niedozwolone.
     Busy,
     AlreadyConnected { port: String },
     NoJob,
+    /// Maszyna nie stoi (ruch, wstrzymanie, alarm) — polecenie wymaga stanu Idle.
+    NotIdle,
 }

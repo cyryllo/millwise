@@ -16,8 +16,12 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
-/// Domyślna ścieżka gniazda: `$XDG_RUNTIME_DIR/millwise-sender.sock`.
+/// Domyślna ścieżka gniazda: `$XDG_RUNTIME_DIR/millwise-sender.sock`
+/// (zmienna `MILLWISE_SENDER_SOCKET` ją zastępuje — testy, zrzuty ekranu).
 pub fn socket_path() -> PathBuf {
+    if let Some(p) = std::env::var_os("MILLWISE_SENDER_SOCKET") {
+        return PathBuf::from(p);
+    }
     match std::env::var_os("XDG_RUNTIME_DIR") {
         Some(d) if Path::new(&d).is_dir() => Path::new(&d).join("millwise-sender.sock"),
         // SAFETY: getuid nie ma warunków wstępnych

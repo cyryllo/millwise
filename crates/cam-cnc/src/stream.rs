@@ -11,6 +11,8 @@ pub enum Origin {
     Job(usize),
     /// Polecenie ręczne (konsola, ruch ręczny, zerowanie...).
     Manual,
+    /// Odcinek ruchu ciągłego (przycisk trzymany palcem).
+    Jog,
 }
 
 #[derive(Debug)]

@@ -278,6 +278,7 @@ impl CamApp {
                         app.mode = ViewMode::Control;
                         app.control.connect(&cc.egui_ctx, &m);
                     }
+                    w if w.starts_with("dialog=") => app.control.dev_dialog(&w[7..]),
                     "ports" => {
                         app.control.enabled = true;
                         app.mode = ViewMode::Control;

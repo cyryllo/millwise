@@ -78,7 +78,19 @@ Control tab appears. The port and its speed are stored with each machine
 (`port`, `baud` in `machines.json`). While a machine is connected, the active
 machine cannot be changed. Screenshots of the tab:
 `MILLWISE_OPEN=control`, `MILLWISE_OPEN=connect=sim:grbl` (connected to the
-simulator, nothing saved), `MILLWISE_OPEN=ports`, `MILLWISE_OPEN=settings`.
+simulator, nothing saved), `MILLWISE_OPEN=ports`, `MILLWISE_OPEN=settings`,
+`MILLWISE_OPEN=connect=sim:grbl?unlocked=1,dialog=probe` (also `home`,
+`unlock`, `goto`, `tcpos`). Give each screenshot run its own control process
+with `MILLWISE_SENDER_SOCKET=/tmp/some.sock` — otherwise a process left from
+the previous run (it lives 20 s) is reused.
+
+Continuous jogging follows the GRBL recommendation: short `$J=` segments, at
+most two queued, sent while the window confirms every ~150 ms that the button
+is still held; without a confirmation for 0.6 s (window closed or hung) the
+process cancels the jog (`0x85`). Probing Z is a routine in the process: fast
+probe, 2 mm back, slow probe, then the zero is set from the contact point the
+controller reports (`G10 L2`, so the braking distance does not count), and Z
+goes up 5 mm.
 
 Testing without a machine: the address `sim:grbl` or `sim:fluidnc` (optionally
 `?speed=20` to run faster) opens a simulated controller. The tests in
