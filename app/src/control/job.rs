@@ -114,6 +114,11 @@ impl ControlTab {
         if self.source == 1 {
             return self.file.as_ref().map(|(n, l)| Shown { name: n.clone(), lines: l.clone(), frozen: false });
         }
+        if self.source == 2 {
+            if let Some((n, l)) = &self.next {
+                return Some(Shown { name: n.clone(), lines: l.clone(), frozen: false });
+            }
+        }
         let (suffix, lines) = self.project_files.get(self.project_pick)?;
         let name = if suffix.is_empty() { self.project_name.clone() } else { format!("{}_{}", self.project_name, suffix) };
         Some(Shown { name, lines: lines.clone(), frozen: false })
@@ -138,6 +143,12 @@ impl ControlTab {
     }
 
     pub(super) fn load_and_start(&mut self, ctx: &egui::Context, shown: &Shown, from: usize, preamble: Vec<String>) {
+        if self.source == 2 {
+            // następny program rusza — kolejka pusta, potem znowu bieżący projekt
+            self.next = None;
+            self.source = 0;
+        }
+        self.strip_dismissed = false;
         self.send(ctx, Request::LoadJob { name: shown.name.clone(), lines: (*shown.lines).clone() });
         if from == 0 && preamble.is_empty() {
             self.send(ctx, Request::Start { from: 0 });
@@ -159,6 +170,17 @@ impl ControlTab {
         if prev.is_none() && !matches!(state, JobState::Error { .. } | JobState::Paused(_)) {
             return;
         }
+        self.attention = match state {
+            JobState::Paused(_) | JobState::Error { .. } | JobState::Alarm { .. } | JobState::Lost => Some(egui::UserAttentionType::Critical),
+            JobState::Done => Some(egui::UserAttentionType::Informational),
+            _ => None,
+        };
+        if state.is_active() {
+            self.strip_dismissed = false;
+        }
+        if state == JobState::Done && self.next.is_some() {
+            self.source = 2; // następny program gotowy do startu
+        }
         match state {
             JobState::Error { .. } => self.dialog = Some(Dialog::JobError),
             JobState::Stopped if self.stop_requested => self.dialog = Some(Dialog::JobEnd),
@@ -171,7 +193,7 @@ impl ControlTab {
     }
 
     /// Zrzuty ekranu: start programu, gdy maszyna jest gotowa.
-    pub(super) fn dev_autorun(&mut self, ctx: &egui::Context) {
+    pub fn dev_autorun(&mut self, ctx: &egui::Context) {
         if !self.dev_autorun || !self.snap.conn.is_connected() || !self.snap.status.state.is_idle() {
             return;
         }
@@ -214,8 +236,13 @@ impl ControlTab {
                 ui.label(RichText::new(tr!("kopia — zmiany w projekcie jej nie dotyczą")).small().color(ui_kit::LABEL));
             } else {
                 ui.scope(|ui| {
-                    ui.set_width(380.0);
-                    let opts = [tr!("Z bieżącego projektu").to_string(), tr!("Plik G-code…").into()];
+                    ui.set_width(if self.next.is_some() { 600.0 } else { 380.0 });
+                    let mut opts = vec![tr!("Z bieżącego projektu").to_string(), tr!("Plik G-code…").into()];
+                    if let Some((n, _)) = &self.next {
+                        opts.push(tr!("Następny: {}", n));
+                    } else if self.source == 2 {
+                        self.source = 0;
+                    }
                     let mut sel = self.source;
                     segmented(ui, &opts, &mut sel, true, TOUCH);
                     if sel != self.source {
@@ -802,5 +829,214 @@ impl ControlTab {
             }
             _ => {}
         }
+    }
+}
+
+/// Co zrobić po kliknięciu w pasku pracy maszyny (w innych zakładkach).
+pub enum StripAction {
+    /// Przejdź do zakładki Sterowanie.
+    Open,
+    /// Zamroź bieżący projekt jako następny program.
+    SetNext,
+}
+
+/// Wybór w oknie zamykania programu, gdy maszyna pracuje.
+pub enum CloseChoice {
+    /// Zamknij okno — proces sterujący dokończy program.
+    CloseWindow,
+    /// Zatrzymaj maszynę i zamknij.
+    StopAndClose,
+}
+
+impl ControlTab {
+    /// Pasek widać, gdy program pracuje, czeka albo właśnie się skończył.
+    pub fn show_strip(&self) -> bool {
+        if !self.enabled {
+            return false;
+        }
+        match self.job_state() {
+            Some(s) if s.is_active() || s == JobState::Stopping => true,
+            Some(JobState::Done | JobState::Stopped | JobState::Alarm { .. } | JobState::Lost) => !self.strip_dismissed,
+            _ => false,
+        }
+    }
+
+    /// Następny program: zamrożona kopia G-code bieżącego projektu.
+    pub fn set_next(&mut self, name: String, files: Result<Vec<(String, String)>, String>) {
+        match files {
+            Ok(f) if !f.is_empty() => {
+                let i = self.project_pick.min(f.len() - 1);
+                let (suffix, text) = &f[i];
+                let n = if suffix.is_empty() { name } else { format!("{name}_{suffix}") };
+                self.next = Some((n, Arc::new(text.lines().map(String::from).collect())));
+            }
+            Ok(_) => self.notice = Some(tr!("Brak programu do wykonania.").into()),
+            Err(e) => self.notice = Some(e),
+        }
+    }
+
+    /// Okno potrzebuje programu z projektu (zakładka niewidoczna, ale trzeba
+    /// wystartować program przy zrzutach ekranu).
+    pub fn wants_project(&self) -> bool {
+        self.dev_autorun
+    }
+
+    /// Prośba o uwagę (miganie okna na pasku zadań): program czeka albo się skończył.
+    pub fn take_attention(&mut self, ctx: &egui::Context) {
+        if let Some(a) = self.attention.take() {
+            ctx.send_viewport_cmd(egui::ViewportCommand::RequestUserAttention(a));
+        }
+    }
+
+    /// Pasek pracy maszyny nad zakładkami projektu.
+    pub fn job_strip(&mut self, ui: &mut egui::Ui, m: &Machine, can_set_next: bool) -> Option<StripAction> {
+        let ctx = ui.ctx().clone();
+        self.refresh();
+        let state = self.job_state()?;
+        let parsed = self.parsed(m);
+        let job = self.snap.job.clone()?;
+        let (text, color): (String, Color32) = match &state {
+            JobState::Running => (tr!("praca").into(), BLUE),
+            JobState::Holding => (tr!("wstrzymana").into(), AMBER),
+            JobState::Pausing(_) => (tr!("kończy ruchy przed pauzą…").into(), AMBER),
+            JobState::Paused(info) => match info.tool {
+                Some(t) => (tr!("czeka na zmianę narzędzia T{}", t), AMBER),
+                None => (tr!("pauza programu — czeka na Ciebie").into(), AMBER),
+            },
+            JobState::Error { .. } => (tr!("sterownik odrzucił linię — czeka na decyzję").into(), RED),
+            JobState::Stopping => (tr!("zatrzymywanie…").into(), RED),
+            JobState::Done => (tr!("program zakończony").into(), GREEN),
+            JobState::Stopped => (tr!("zatrzymano").into(), AMBER),
+            JobState::Alarm { .. } => (tr!("alarm — program przerwany").into(), RED),
+            JobState::Lost => (tr!("połączenie zerwane").into(), RED),
+            _ => return None,
+        };
+        let mut action = None;
+        let mut req = None;
+        egui::Frame::new()
+            .fill(color.gamma_multiply(0.14))
+            .stroke(Stroke::new(1.0, color.gamma_multiply(0.8)))
+            .inner_margin(egui::Margin::symmetric(10, 6))
+            .show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.set_min_height(TOUCH);
+                    let (r, _) = ui.allocate_exact_size(egui::vec2(14.0, 14.0), egui::Sense::hover());
+                    ui.painter().circle_filled(r.center(), 6.0, color);
+                    ui.label(RichText::new(format!("{} — {text}", m.name)).size(15.0).strong().color(Color32::WHITE));
+                    let op = parsed.as_ref().and_then(|(_, p)| p.op_at(job.done).map(|i| format!(" · {} {}/{}: {}", tr!("operacja"), i + 1, p.ops.len(), p.ops[i].1)));
+                    ui.label(RichText::new(format!("{}{}", job.name, op.unwrap_or_default())).color(ui_kit::LABEL));
+                    let frac = if job.total > 0 { job.done as f32 / job.total as f32 } else { 0.0 };
+                    let (r, _) = ui.allocate_exact_size(egui::vec2(200.0, 10.0), egui::Sense::hover());
+                    ui.painter().rect_filled(r, 5.0, Color32::from_rgb(20, 21, 24));
+                    ui.painter().rect_filled(egui::Rect::from_min_size(r.min, egui::vec2(r.width() * frac, r.height())), 5.0, color);
+                    let est = parsed.as_ref().map_or(0.0, |(_, p)| p.est_s);
+                    ui.label(
+                        RichText::new(format!("{:.0}% · {} / {}", frac * 100.0, mmss(job.elapsed_ms as f64 / 1000.0), tr!("ok. {}", mmss(est))))
+                            .small()
+                            .color(ui_kit::LABEL),
+                    );
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if touch_button(ui, tr!("Sterowanie ›"), Some(BLUE), true, 140.0, TOUCH).clicked() {
+                            action = Some(StripAction::Open);
+                        }
+                        if state.is_active() || state == JobState::Stopping {
+                            if touch_button(ui, tr!("Stop"), Some(RED), true, 90.0, TOUCH).clicked() {
+                                self.stop_requested = true;
+                                req = Some(Request::Stop);
+                            }
+                            match state {
+                                JobState::Running => {
+                                    if touch_button(ui, tr!("Wstrzymaj"), Some(AMBER), true, 120.0, TOUCH).clicked() {
+                                        req = Some(Request::Hold);
+                                    }
+                                }
+                                JobState::Holding => {
+                                    if touch_button(ui, tr!("Wznów"), Some(GREEN), true, 120.0, TOUCH).clicked() {
+                                        req = Some(Request::Resume);
+                                    }
+                                }
+                                _ => {}
+                            }
+                            match &self.next {
+                                Some((n, _)) => {
+                                    if touch_button(ui, tr!("Zmień"), None, can_set_next, 80.0, TOUCH)
+                                        .on_hover_text(tr!("Następnym programem będzie bieżący projekt"))
+                                        .clicked()
+                                    {
+                                        action = Some(StripAction::SetNext);
+                                    }
+                                    ui.label(RichText::new(tr!("następny: {}", n)).small().color(GREEN));
+                                }
+                                None => {
+                                    if touch_button(ui, tr!("Ustaw jako następny"), None, can_set_next, 180.0, TOUCH)
+                                        .on_hover_text(tr!("Zamroź G-code tego projektu — będzie gotowy do startu, gdy maszyna skończy"))
+                                        .on_disabled_hover_text(tr!("Projekt nie ma jeszcze gotowego G-code"))
+                                        .clicked()
+                                    {
+                                        action = Some(StripAction::SetNext);
+                                    }
+                                }
+                            }
+                        } else if touch_button(ui, "OK", None, true, 70.0, TOUCH).clicked() {
+                            self.strip_dismissed = true;
+                        }
+                    });
+                });
+            });
+        if let Some(r) = req {
+            self.send(&ctx, r);
+        }
+        action
+    }
+
+    /// Zamykanie okna, gdy program pracuje: pytanie z wyborem.
+    pub fn close_dialog(&mut self, ctx: &egui::Context) -> Option<CloseChoice> {
+        if !self.close_ask {
+            return None;
+        }
+        let mut choice = None;
+        let mut back = false;
+        egui::Window::new(RichText::new(tr!("Zamknąć okno Millwise? Maszyna pracuje")).size(17.0))
+            .id(egui::Id::unique("ctl_close"))
+            .collapsible(false)
+            .resizable(false)
+            .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+            .show(ctx, |ui| {
+                ui.set_width(640.0);
+                let progress = self.snap.job.as_ref().map(|j| if j.total > 0 { j.done * 100 / j.total } else { 0 }).unwrap_or(0);
+                egui::Frame::new().fill(GREEN.gamma_multiply(0.12)).stroke(Stroke::new(1.0, GREEN)).corner_radius(8.0).inner_margin(12.0).show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.label(
+                        RichText::new(tr!("Maszyną steruje osobny proces — program ({}%) będzie wykonywany dalej, także po zamknięciu okna.", progress))
+                            .size(15.0)
+                            .color(Color32::from_rgb(169, 226, 187)),
+                    );
+                });
+                ui.add_space(6.0);
+                ui.label(RichText::new(tr!("Po ponownym otwarciu Millwise sam połączy się z tym procesem i pokaże postęp.")).size(15.0));
+                egui::Frame::new().fill(RED.gamma_multiply(0.12)).stroke(Stroke::new(1.0, RED)).corner_radius(8.0).inner_margin(10.0).show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.label(RichText::new(tr!("Nie zostawiaj pracującej maszyny bez nadzoru.")).color(Color32::from_rgb(241, 176, 173)));
+                });
+                ui.add_space(8.0);
+                ui.horizontal(|ui| {
+                    if touch_button(ui, tr!("Wróć"), None, true, 120.0, TOUCH_BIG).clicked() {
+                        back = true;
+                    }
+                    if touch_button(ui, tr!("Zamknij okno — maszyna pracuje dalej"), None, true, 300.0, TOUCH_BIG).clicked() {
+                        choice = Some(CloseChoice::CloseWindow);
+                    }
+                    if touch_button(ui, tr!("Zatrzymaj i zamknij"), Some(RED), true, 190.0, TOUCH_BIG).clicked() {
+                        choice = Some(CloseChoice::StopAndClose);
+                    }
+                });
+            });
+        if back || choice.is_some() {
+            self.close_ask = false;
+        }
+        if let Some(CloseChoice::StopAndClose) = choice {
+            self.send(ctx, Request::Stop);
+        }
+        choice
     }
 }

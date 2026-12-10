@@ -171,6 +171,8 @@ pub struct CamApp {
     /// Okno „Ustawienia programu” i jego dział (0 ogólne, 1 widok, 2 moduły).
     settings_open: bool,
     settings_page: u8,
+    /// Zamknięcie okna potwierdzone (maszyna pracuje dalej albo została zatrzymana).
+    close_confirmed: bool,
 }
 
 impl CamApp {
@@ -240,6 +242,7 @@ impl CamApp {
             ),
             settings_open: false,
             settings_page: 0,
+            close_confirmed: false,
         };
         let m = app.machine();
         app.control.startup(&cc.egui_ctx, &m);
@@ -280,6 +283,8 @@ impl CamApp {
                         app.control.connect(&cc.egui_ctx, &m);
                     }
                     w if w.starts_with("dialog=") => app.control.dev_dialog(&w[7..]),
+                    "projecttab" => app.mode = ViewMode::Project,
+                    "closeask" => app.control.close_ask = true,
                     "ports" => {
                         app.control.enabled = true;
                         app.mode = ViewMode::Control;
@@ -2973,7 +2978,39 @@ impl eframe::App for CamApp {
         if self.mode == ViewMode::Control && !self.control.enabled {
             self.mode = ViewMode::Project;
         }
+        // zamykanie okna, gdy maszyna pracuje: najpierw pytanie
+        if ctx.input(|i| i.viewport().close_requested()) && self.control.job_active() && !self.close_confirmed {
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            self.control.close_ask = true;
+        }
+        if self.control.close_dialog(&ctx).is_some() {
+            self.close_confirmed = true;
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        }
+        self.control.take_attention(&ctx);
         egui::Panel::top("menu").show(ui, |ui| self.menu(ui));
+        // pasek pracy maszyny w zakładkach projektu i symulacji
+        if self.mode != ViewMode::Control && self.control.show_strip() {
+            let m = self.machine();
+            let can_next = !self.doc.computing_3d() && self.doc.ops.iter().any(|o| o.enabled);
+            let mut act = None;
+            egui::Panel::top("job_strip").frame(egui::Frame::NONE).show(ui, |ui| act = self.control.job_strip(ui, &m, can_next));
+            match act {
+                Some(crate::control::StripAction::Open) => self.mode = ViewMode::Control,
+                Some(crate::control::StripAction::SetNext) => {
+                    self.ensure_complete();
+                    let files = self.doc.gcode(&self.tools, &m);
+                    self.control.set_next(self.file_stem(), files);
+                }
+                None => {}
+            }
+        }
+        // program z projektu potrzebny poza zakładką (zrzuty ekranu)
+        if self.mode != ViewMode::Control && self.control.wants_project() && !self.doc.computing_3d() && self.control.project_key() != Some(self.doc.paths_revision) {
+            let files = self.doc.gcode(&self.tools, &self.machine());
+            self.control.set_project(self.doc.paths_revision, self.file_stem(), files);
+        }
+        self.control.dev_autorun(&ctx);
         egui::Panel::bottom("status").show(ui, |ui| self.status_bar(ui));
         if self.mode == ViewMode::Model && self.doc.stock.model.is_none() {
             self.mode = ViewMode::Project;

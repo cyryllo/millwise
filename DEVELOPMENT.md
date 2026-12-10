@@ -105,6 +105,16 @@ collected instead of holding the machine. Screenshots:
 program as soon as the machine is idle; `dialog=start`, `startfrom`, `outline`
 open the dialogs.
 
+While a program runs, the other tabs show a job strip (state, operation,
+progress, Hold/Resume, Stop, "Set as next", "Control ›"); it stays after the
+end of the job until OK. "Set as next" freezes the G-code of the open project;
+when the job is done it becomes the program source, ready to start. The window
+asks the taskbar for attention when the program waits (tool change, error,
+alarm) or ends. Closing the window while a program runs asks first: close the
+window and let the control process finish, or stop and close. Screenshots:
+`MILLWISE_OPEN=connect=…,dialog=run,projecttab` (strip), add `closeask` for
+the close question.
+
 Testing without a machine: the address `sim:grbl` or `sim:fluidnc` (optionally
 `?speed=20` to run faster) opens a simulated controller. The tests in
 `crates/cam-cnc/tests` run whole jobs on it; `cargo run -p cam-cnc --example

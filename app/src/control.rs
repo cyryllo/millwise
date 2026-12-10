@@ -15,6 +15,7 @@ use eframe::egui::{self, Color32, RichText, Stroke};
 use std::time::{Duration, Instant};
 
 mod job;
+pub use job::StripAction;
 
 /// Prędkości portu do wyboru [bit/s]. GRBL i FluidNC domyślnie: 115200.
 pub const BAUDS: [u32; 5] = [115200, 230400, 250000, 500000, 921600];
@@ -135,6 +136,14 @@ pub struct ControlTab {
     stop_requested: bool,
     /// Zrzuty ekranu: uruchom program, gdy maszyna będzie gotowa (MILLWISE_OPEN=dialog=run).
     dev_autorun: bool,
+    /// Następny program (zamrożony G-code projektu), gotowy do startu po bieżącym.
+    next: Option<(String, std::sync::Arc<Vec<String>>)>,
+    /// Pasek pracy po zakończeniu programu zamknięty przyciskiem OK.
+    strip_dismissed: bool,
+    /// Prośba o uwagę dla okna (program czeka albo się skończył).
+    attention: Option<egui::UserAttentionType>,
+    /// Okno „Zamknąć Millwise? Maszyna pracuje”.
+    pub close_ask: bool,
 }
 
 fn notifier(ctx: &egui::Context) -> impl Fn() + Send + Clone + 'static {
@@ -283,6 +292,10 @@ impl ControlTab {
             last_job_state: None,
             stop_requested: false,
             dev_autorun: false,
+            next: None,
+            strip_dismissed: false,
+            attention: None,
+            close_ask: false,
         }
     }
 
@@ -479,7 +492,6 @@ impl ControlTab {
         });
         self.pause_box(&ctx);
         self.job_keys(&ctx);
-        self.dev_autorun(&ctx);
         changed |= self.ports_window(&ctx, m);
         self.perm_window(&ctx);
         self.dialogs(&ctx, m);
@@ -1926,6 +1938,26 @@ mod tests {
 
         tab.send(&ctx, Request::Disconnect);
         assert!(wait(&mut tab, 2.0, |t| !t.locks_machine()));
+    }
+
+    #[test]
+    fn next_program_waits_in_the_queue_and_is_offered_after_the_job() {
+        let mut tab = ControlTab::new(true, false, true);
+        tab.set_project(1, "biezacy".into(), Ok(vec![(String::new(), "G0 X1\n".into())]));
+        tab.set_next("nastepny".into(), Ok(vec![(String::new(), "G0 X2\nG0 X3\n".into())]));
+        assert_eq!(tab.shown().unwrap().name, "biezacy", "w trakcie pracy wybór się nie zmienia");
+        // program pracował i się skończył
+        tab.snap.job = Some(JobInfo { name: "biezacy".into(), total: 1, sent: 1, done: 1, state: JobState::Running, elapsed_ms: 0 });
+        tab.job_transitions();
+        tab.snap.job.as_mut().unwrap().state = JobState::Done;
+        tab.job_transitions();
+        let shown = tab.shown().unwrap();
+        assert_eq!((shown.name.as_str(), shown.lines.len()), ("nastepny", 2), "po końcu gotowy następny program");
+        assert_eq!(tab.dialog, Some(Dialog::JobEnd));
+        assert!(matches!(tab.attention, Some(egui::UserAttentionType::Informational)));
+        assert!(tab.show_strip(), "pasek pokazuje koniec programu, aż ktoś go zamknie");
+        tab.strip_dismissed = true;
+        assert!(!tab.show_strip());
     }
 
     fn job_state(tab: &ControlTab) -> Option<JobState> {
