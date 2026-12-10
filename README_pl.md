@@ -3,10 +3,11 @@
 **English:** [README.md](README.md) · **Zmiany:** [CHANGELOG.md](CHANGELOG.md) · **Dla programistów:** [DEVELOPMENT.md](DEVELOPMENT.md)
 
 > **Wczesny etap rozwoju — wersja testowa.** Millwise jest na wczesnym etapie
-> (wersja 0.9.1) i zmienia się codziennie. Pierwsze próby jego G-code na
+> (wersja 0.9.2) i zmienia się codziennie. Pierwsze próby jego G-code na
 > prawdziwej frezarce (sterownik FluidNC) przebiegły dobrze, ale wymiary nie
-> były jeszcze mierzone, LinuxCNC nie był sprawdzany na maszynie, a obróbka 3D
-> nie była sprawdzana na maszynie. Zawsze sprawdzaj G-code przed
+> były jeszcze mierzone, LinuxCNC nie był sprawdzany na maszynie, obróbka 3D
+> nie była sprawdzana na maszynie, a nowe sterowanie maszyną nie było jeszcze
+> próbowane na prawdziwej maszynie. Zawsze sprawdzaj G-code przed
 > uruchomieniem — używasz programu na własną odpowiedzialność. Uwagi i
 > pomysły chętnie przyjmujemy w zgłoszeniach (Issues).
 
@@ -20,7 +21,7 @@ polsku i po angielsku.
 
 ![Główne okno Millwise](docs/screenshot.png)
 
-## Co potrafi (0.9.1)
+## Co potrafi (0.9.2)
 
 - **Import DXF:** linie, łuki, okręgi, polilinie z łukami, splajny, elipsy i
   bloki; luźne elementy są łączone w kontury, cale przeliczane na milimetry.
@@ -83,6 +84,17 @@ polsku i po angielsku.
   i szybkie, wrzeciono, zmiana narzędzia (pauza M0, M6 albo osobne pliki),
   chłodzenie, własny początek i koniec programu. Operacje są sprawdzane
   względem maszyny.
+- **Sterowanie maszyną (GRBL / FluidNC przez USB, domyślnie wyłączone):**
+  włączane w Plik → Ustawienia programu… → Moduły. Zakładka Sterowanie łączy
+  maszynę kablem USB i ma ruch ręczny (krokami albo ciągły, póki trzymasz
+  przycisk), zero z cofnięciem, bazowanie, odblokowanie po alarmie, sondę Z z
+  płytką, wrzeciono, chłodzenie i korekty. Wykonuje program z projektu albo z
+  pliku: lista kontrolna przed startem, wstrzymanie, stop, pauza na ręczną
+  zmianę narzędzia, start od operacji albo linii, objazd obrysu, sprawdzenie
+  w sterowniku. Duże przyciski pod ekran dotykowy. Maszyną steruje osobny
+  proces, więc w trakcie pracy przygotujesz następny projekt, a maszyna
+  dokończy program nawet po zamknięciu okna. Nowość — jeszcze nie sprawdzona
+  na prawdziwej maszynie.
 - **Symulacja 3D** usuwania materiału: odtwarzanie, przewijanie, postęp
   operacji, wykrywanie ruchów szybkich w materiale — liczona przez kartę
   graficzną (płynnie przy każdej wielkości programu) albo, przy słabej
@@ -97,7 +109,7 @@ polsku i po angielsku.
 
 ## Plany
 
-Nesting detali 2D na płycie, paczka .deb, sprawdzanie aktualizacji i próby
+Nesting detali 2D na płycie, sprawdzanie aktualizacji i próby
 G-code na kolejnych maszynach. Szczegóły w
 [TODO.md](TODO.md) i w CHANGELOG.
 
@@ -121,8 +133,8 @@ Na stronie [Releases](https://github.com/cyryllo/millwise/releases) jest
 (`sudo apt install ./millwise_…_amd64.deb`).
 
 ```sh
-chmod +x Millwise-0.9.1-x86_64.AppImage
-./Millwise-0.9.1-x86_64.AppImage
+chmod +x Millwise-0.9.2-x86_64.AppImage
+./Millwise-0.9.2-x86_64.AppImage
 ```
 
 Na kartach NVIDIA i wtedy, gdy domyślna grafika nie otwiera okna, Millwise sam

@@ -6,6 +6,41 @@ Version numbers:
 - the **second number** goes up with every release that adds features;
 - the **third number** goes up for releases that only fix bugs.
 
+## 0.9.2 (2026-12-10)
+
+### Added
+
+- **Machine control (GRBL / FluidNC over USB).** A new module, off by
+  default — turn it on in File → Settings… → Modules. It adds the Control
+  tab with large buttons, so it also works on a touch screen:
+  - connecting the active machine over a USB cable: the port list shows the
+    device, a simulated machine works without one, and when Linux does not
+    allow the port Millwise shows the command that fixes it. One machine at a
+    time; while it is connected, the active machine cannot be changed;
+  - jogging in steps of 0.01–10 mm or continuously while the button is held
+    — the machine stops when you let go, and also when the window hangs;
+    arrow keys and PgUp/PgDn work too;
+  - zero X/Y/Z with undo, go to X0 Y0, homing, unlocking after an alarm with
+    its reason, probe Z with a plate (two touches, the zero from the contact
+    point), the tool change position, spindle, coolant, and feed, spindle
+    and rapid overrides;
+  - running the program from the current project or a G-code file: the
+    toolpath and the progress on a top view, a start checklist, hold and
+    resume (Space), stop with a summary, a pause for a manual tool change
+    with the probe at hand, a clear choice when the controller rejects a
+    line or raises an alarm, start from an operation or a line (the spindle
+    and the modes are restored first), tracing the outline above the
+    material, checking the program in the controller;
+  - a separate process drives the machine: you can prepare the next project
+    meanwhile („Set as next”), a strip above the other tabs shows the
+    progress with Hold and Stop, and the machine finishes the program even
+    when the window is closed — a reopened window connects to it again.
+
+  The module is new and has not been tested on a real machine yet; keep the
+  emergency stop within reach.
+- **File → Settings…**: the language, the view options and the modules in
+  one window.
+
 ## 0.9.1 (2026-11-30)
 
 ### Added

@@ -1484,25 +1484,25 @@ impl ControlTab {
                 (tr!("Obroty"), ov[2], rt::SPINDLE_MINUS_10, rt::SPINDLE_PLUS_10, rt::SPINDLE_100),
             ] {
                 ui.horizontal(|ui| {
-                    ui.add_sized([70.0, TOUCH], egui::Label::new(name));
+                    ui.add_sized([100.0, TOUCH], egui::Label::new(name));
                     if touch_button(ui, "−", None, ok, 52.0, TOUCH).clicked() {
                         byte = Some(minus);
                     }
                     egui::Frame::new().fill(Color32::from_rgb(20, 21, 24)).corner_radius(4.0).inner_margin(egui::Margin::symmetric(8, 10)).show(ui, |ui| {
-                        ui.set_width(110.0);
+                        ui.set_width(90.0);
                         let c = if v == 100 { Color32::WHITE } else { AMBER };
                         ui.vertical_centered(|ui| ui.label(RichText::new(format!("{v}%")).monospace().size(16.0).strong().color(c)));
                     });
                     if touch_button(ui, "+", None, ok, 52.0, TOUCH).clicked() {
                         byte = Some(plus);
                     }
-                    if touch_button(ui, "100%", None, ok && v != 100, 70.0, TOUCH).clicked() {
+                    if touch_button(ui, "100%", None, ok && v != 100, 64.0, TOUCH).clicked() {
                         byte = Some(reset);
                     }
                 });
             }
             ui.horizontal(|ui| {
-                ui.add_sized([70.0, TOUCH], egui::Label::new(tr!("Szybkie")));
+                ui.add_sized([100.0, TOUCH], egui::Label::new(tr!("Szybkie")));
                 let opts = ["25%".to_string(), "50%".to_string(), "100%".to_string()];
                 let mut sel = match ov[1] {
                     25 => 0,

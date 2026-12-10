@@ -132,6 +132,19 @@ description: "Millwise is free CAM software for 3-axis CNC routers and mills. Fr
   </div>
 </div>
 
+<div class="showcase reverse">
+  <div class="shot-col"><a href="{{ img }}control.png"><img loading="lazy" src="{{ img }}control.png" alt="The Control tab: connection, position, jogging and a running program"></a></div>
+  <div class="text-col">
+    <h3>Machine control (new, off by default)</h3>
+    <ul>
+      <li>Drives a <strong>GRBL or FluidNC</strong> machine over USB: jogging (also continuous while you hold the button), zero with undo, homing, <strong>probe Z</strong>.</li>
+      <li>Runs the program from the project or a file: a start checklist, hold, stop, a pause for the tool change, <strong>start from</strong> an operation, trace the outline, check in the controller.</li>
+      <li>Large buttons for a <strong>touch screen</strong>; a separate process drives the machine, so you can prepare the next project while it works.</li>
+      <li>New and not yet tested on a real machine — keep the emergency stop within reach.</li>
+    </ul>
+  </div>
+</div>
+
 <h2 id="download">Download</h2>
 
 <p>Free, no account. On Debian and Ubuntu install it from the APT repository; the <a href="{{ site.repo }}/releases/latest">latest release</a> also has an AppImage and a .deb file.</p>
@@ -186,8 +199,9 @@ chmod +x Millwise-*-x86_64.AppImage
 
 **Millwise 0.9 is an early test version.** It already does 2D and 3D
 machining, but it changes every day and has not been tested enough on real
-machines. Planned next: nesting of 2D parts on the sheet, a .deb package
-and checking for updates. See the
+machines; the machine control is new and not yet tested on a real machine.
+Planned next: nesting of 2D parts on the sheet and checking for updates. See
+the
 [changes]({{ site.repo }}/blob/main/CHANGELOG.md) and the
 [to-do list]({{ site.repo }}/blob/main/TODO.md) (in Polish).
 

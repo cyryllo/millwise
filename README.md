@@ -3,10 +3,11 @@
 **Po polsku:** [README_pl.md](README_pl.md) · **Changes:** [CHANGELOG.md](CHANGELOG.md) · **For developers:** [DEVELOPMENT.md](DEVELOPMENT.md)
 
 > **Early development — a test version.** Millwise is at an early stage
-> (version 0.9.1) and changes every day. First runs of its G-code on a real
+> (version 0.9.2) and changes every day. First runs of its G-code on a real
 > router (FluidNC controller) went well, but the dimensions have not been
-> measured yet, LinuxCNC has not been tried on a machine and the 3D machining
-> has not been checked on a machine. Always check the G-code before running
+> measured yet, LinuxCNC has not been tried on a machine, the 3D machining
+> has not been checked on a machine and the new machine control has not been
+> tried on a real machine. Always check the G-code before running
 > it — you use the program at your own risk. Feedback and ideas are welcome
 > in the issues.
 
@@ -20,7 +21,7 @@ Polish and English.
 
 ![Millwise main window](docs/screenshot.png)
 
-## What it does (0.9.1)
+## What it does (0.9.2)
 
 - **DXF import:** lines, arcs, circles, polylines with arcs, splines,
   ellipses and blocks; loose pieces are joined into contours, inches are
@@ -85,6 +86,17 @@ Polish and English.
 - **Machines** with a picture of the machine type: work area, homing corner, controller, feed and rapid limits,
   spindle, tool change (M0 pause, M6 or one file per tool), coolant, custom
   program start and end. Operations are checked against the machine.
+- **Machine control (GRBL / FluidNC over USB, off by default):** turned on
+  in File → Settings… → Modules. The Control tab connects the machine over a
+  USB cable and has jogging (steps or continuous while you hold the button),
+  zero with undo, homing, unlocking after an alarm, probe Z with a plate,
+  spindle, coolant and overrides. It runs the program from the project or a
+  file: a start checklist, hold, stop, a pause for a manual tool change,
+  start from an operation or a line, trace the outline, check in the
+  controller. Large buttons for touch screens. A separate process drives the
+  machine, so you can prepare the next project while it works, and the
+  machine finishes the program even when the window is closed. New — not yet
+  tested on a real machine.
 - **3D simulation** of material removal with playback, seeking,
   per-operation progress and detection of rapid moves into the material —
   computed by the graphics card (smooth for programs of any size) or, on
@@ -99,7 +111,7 @@ Polish and English.
 
 ## Planned
 
-Nesting of 2D parts on the sheet, a .deb package, checking for updates, and
+Nesting of 2D parts on the sheet, checking for updates, and
 tests of the G-code on more machines. See [TODO.md](TODO.md) (in Polish) and
 the changelog.
 
@@ -123,8 +135,8 @@ The [Releases](https://github.com/cyryllo/millwise/releases) page has an
 (`sudo apt install ./millwise_…_amd64.deb`).
 
 ```sh
-chmod +x Millwise-0.9.1-x86_64.AppImage
-./Millwise-0.9.1-x86_64.AppImage
+chmod +x Millwise-0.9.2-x86_64.AppImage
+./Millwise-0.9.2-x86_64.AppImage
 ```
 
 Millwise chooses OpenGL by itself on NVIDIA cards and when the default

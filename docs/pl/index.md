@@ -132,6 +132,19 @@ description: "Millwise to darmowy program CAM do 3-osiowych frezarek CNC. Z rysu
   </div>
 </div>
 
+<div class="showcase reverse">
+  <div class="shot-col"><a href="{{ img }}control.png"><img loading="lazy" src="{{ img }}control.png" alt="Zakładka Sterowanie: połączenie, pozycja, ruch ręczny i pracujący program"></a></div>
+  <div class="text-col">
+    <h3>Sterowanie maszyną (nowość, domyślnie wyłączone)</h3>
+    <ul>
+      <li>Steruje maszyną z <strong>GRBL albo FluidNC</strong> przez USB: ruch ręczny (także ciągły, póki trzymasz przycisk), zero z cofnięciem, bazowanie, <strong>sonda Z</strong>.</li>
+      <li>Wykonuje program z projektu albo z pliku: lista kontrolna przed startem, wstrzymanie, stop, pauza na zmianę narzędzia, <strong>start od</strong> operacji, objazd obrysu, sprawdzenie w sterowniku.</li>
+      <li>Duże przyciski pod <strong>ekran dotykowy</strong>; maszyną steruje osobny proces, więc w trakcie pracy przygotujesz następny projekt.</li>
+      <li>Nowość, jeszcze nie sprawdzona na prawdziwej maszynie — trzymaj wyłącznik awaryjny pod ręką.</li>
+    </ul>
+  </div>
+</div>
+
 <h2 id="pobierz">Pobierz</h2>
 
 <p>Za darmo i bez konta. Na Debianie i Ubuntu zainstalujesz go z repozytorium APT; w <a href="{{ site.repo }}/releases/latest">najnowszym wydaniu</a> jest też AppImage i plik .deb.</p>
@@ -186,8 +199,9 @@ chmod +x Millwise-*-x86_64.AppImage
 
 **Millwise 0.9 to wczesna wersja testowa.** Robi już obróbkę 2D i 3D, ale
 zmienia się z dnia na dzień i nie była jeszcze dość testowana na prawdziwych
-maszynach. W planach: nesting detali 2D na płycie, paczka .deb i
-sprawdzanie aktualizacji. Zobacz
+maszynach; sterowanie maszyną jest nowe i nie było jeszcze sprawdzane na
+prawdziwej maszynie. W planach: nesting detali 2D na płycie i sprawdzanie
+aktualizacji. Zobacz
 [listę zmian]({{ site.repo }}/blob/main/CHANGELOG.md) i
 [plany]({{ site.repo }}/blob/main/TODO.md).
 

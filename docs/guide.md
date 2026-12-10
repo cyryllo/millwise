@@ -26,6 +26,7 @@ some details can look a little different in newer versions.
   <li><a href="#tools">Tools</a></li>
   <li><a href="#sim">Simulation</a></li>
   <li><a href="#gcode">G-code export</a></li>
+  <li><a href="#control">Machine control</a></li>
   <li><a href="#keys">Keyboard and mouse</a></li>
   <li><a href="#problems">When something goes wrong</a></li>
 </ol>
@@ -430,7 +431,44 @@ code before saving.
 
 Always check the first run in the air or on scrap.
 
-<h2 id="keys">11. Keyboard and mouse</h2>
+<h2 id="control">11. Machine control (GRBL / FluidNC)</h2>
+
+<div class="notice"><strong>New in 0.9.2 and not yet tested on a real machine.</strong> Keep the emergency stop within reach: the Stop button in Millwise stops the machine in software only.</div>
+
+Millwise can drive a GRBL or FluidNC machine over a **USB cable** (not over
+Wi-Fi). The module is off by default: turn it on in **File → Settings… →
+Modules → Machine control**, and the **Control** tab appears. The buttons
+are large, so it also works on a touch screen.
+
+[![The Control tab]({{ img }}control.png)]({{ img }}control.png)
+
+- **Connection**: choose the USB port (the list shows the device;
+  „Simulated machine” works without a machine) and its speed, then
+  **Connect**. One machine at a time — the active one; while it is
+  connected, the active machine cannot be changed. When Linux does not let
+  you open the port, Millwise shows the command that fixes it.
+- **Jogging**: X/Y, diagonals and Z, steps from 0.01 to 10 mm or
+  **continuous** — the machine moves while you hold the button and stops
+  when you let go. Arrow keys and PgUp/PgDn work too.
+- **Zero and probe**: X0, Y0, Z0, Zero XY / XYZ (with **Undo**), Go to X0
+  Y0, homing, unlocking after an alarm (with its reason), **Probe Z** with a
+  plate — two touches, the zero set from the contact point.
+- **Spindle and coolant**, and feed, spindle and rapid **overrides** while
+  the program runs.
+- **Program** from the current project or a G-code file. **Start** asks a
+  short checklist; **Hold** / **Resume** (<kbd>Space</kbd>) and **Stop**. The
+  toolpath on the top view turns green as it is cut. A manual tool change
+  pauses the program: change the tool, measure Z with the probe and
+  continue. **Start from…** an operation or a line first restores the
+  spindle and the modes; **Trace outline** moves above the material around
+  the program; **Check program** lets the controller read it without moving.
+- **Working while it runs**: a separate process drives the machine, so you
+  can prepare the next project. A strip above the other tabs shows the
+  progress with Hold and Stop; **Set as next** keeps the open project ready
+  for the next start. Closing the window asks whether the machine should
+  finish the program.
+
+<h2 id="keys">12. Keyboard and mouse</h2>
 
 | Key | Action |
 |---|---|
@@ -453,7 +491,7 @@ Always check the first run in the air or on scrap.
 
 The same list is in **Help → Keyboard shortcuts**.
 
-<h2 id="problems">12. When something goes wrong</h2>
+<h2 id="problems">13. When something goes wrong</h2>
 
 - **The window does not open** or is black: start with `--gl`. If it still
   fails, start it from a terminal and send the messages in an issue.

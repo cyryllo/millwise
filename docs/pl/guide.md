@@ -26,6 +26,7 @@ więc w nowszych wersjach niektóre szczegóły mogą wyglądać trochę inaczej
   <li><a href="#narzedzia">Narzędzia</a></li>
   <li><a href="#symulacja">Symulacja</a></li>
   <li><a href="#gcode">Eksport G-code</a></li>
+  <li><a href="#sterowanie">Sterowanie maszyną</a></li>
   <li><a href="#klawisze">Klawiatura i mysz</a></li>
   <li><a href="#problemy">Gdy coś nie działa</a></li>
 </ol>
@@ -432,7 +433,43 @@ zapisaniem.
 
 Pierwsze uruchomienie zawsze sprawdź w powietrzu albo na odpadzie.
 
-<h2 id="klawisze">11. Klawiatura i mysz</h2>
+<h2 id="sterowanie">11. Sterowanie maszyną (GRBL / FluidNC)</h2>
+
+<div class="notice"><strong>Nowość w 0.9.2, jeszcze nie sprawdzona na prawdziwej maszynie.</strong> Trzymaj wyłącznik awaryjny pod ręką: przycisk Stop w Millwise zatrzymuje maszynę tylko programowo.</div>
+
+Millwise może sterować maszyną z GRBL albo FluidNC przez **kabel USB** (nie
+przez Wi-Fi). Moduł jest domyślnie wyłączony: włączysz go w **Plik →
+Ustawienia programu… → Moduły → Sterowanie maszyną** i pojawi się zakładka
+**Sterowanie**. Przyciski są duże, więc działa też na ekranie dotykowym.
+
+[![Zakładka Sterowanie]({{ img }}control.png)]({{ img }}control.png)
+
+- **Połączenie**: wybierz port USB (lista pokazuje urządzenie; „Symulowana
+  maszyna” działa bez maszyny) i prędkość, potem **Połącz**. Jedna maszyna
+  naraz — aktywna; póki jest połączona, aktywnej maszyny nie da się zmienić.
+  Gdy Linux nie pozwala otworzyć portu, Millwise pokaże polecenie, które to
+  naprawia.
+- **Ruch ręczny**: X/Y, skosy i Z, krokami od 0,01 do 10 mm albo **ciągły** —
+  maszyna jedzie, póki trzymasz przycisk, i staje, gdy go puścisz. Działają
+  też strzałki i PgUp/PgDn.
+- **Zero i sonda**: X0, Y0, Z0, Zero XY / XYZ (z **Cofnij**), Idź do X0 Y0,
+  bazowanie, odblokowanie po alarmie (z jego przyczyną), **Sonda Z** z
+  płytką — dwa dotknięcia, zero z punktu styku.
+- **Wrzeciono i chłodzenie** oraz **korekty** posuwu, obrotów i ruchów
+  szybkich w trakcie pracy.
+- **Program** z bieżącego projektu albo z pliku G-code. **Start** pyta o
+  krótką listę kontrolną; **Wstrzymaj** / **Wznów** (<kbd>Spacja</kbd>) i
+  **Stop**. Ścieżka na widoku z góry zielenieje w miarę obróbki. Ręczna
+  zmiana narzędzia wstrzymuje program: wymień narzędzie, zmierz Z sondą i
+  kontynuuj. **Zacznij od…** operacji albo linii najpierw odtwarza wrzeciono i
+  tryby; **Objedź obrys** przejeżdża nad materiałem wokół programu;
+  **Sprawdź program** każe sterownikowi przeczytać go bez ruchu.
+- **Praca w tle**: maszyną steruje osobny proces, więc możesz przygotować
+  następny projekt. Pasek nad innymi zakładkami pokazuje postęp z
+  Wstrzymaj i Stop; **Ustaw jako następny** zachowuje otwarty projekt na
+  kolejny start. Zamknięcie okna pyta, czy maszyna ma dokończyć program.
+
+<h2 id="klawisze">12. Klawiatura i mysz</h2>
 
 | Klawisz | Działanie |
 |---|---|
@@ -455,7 +492,7 @@ Pierwsze uruchomienie zawsze sprawdź w powietrzu albo na odpadzie.
 
 Ta sama lista jest w **Pomoc → Skróty klawiszowe**.
 
-<h2 id="problemy">12. Gdy coś nie działa</h2>
+<h2 id="problemy">13. Gdy coś nie działa</h2>
 
 - **Okno się nie otwiera** albo jest czarne: uruchom z opcją `--gl`. Jeśli
   dalej nie działa, uruchom program z terminala i wyślij komunikaty w
