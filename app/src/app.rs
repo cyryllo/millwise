@@ -93,6 +93,8 @@ enum ViewMode {
     Project,
     Model,
     Visual,
+    /// Sterowanie maszyną (moduł włączany w ustawieniach).
+    Control,
 }
 
 /// Parametry narzędzi edycji (panel nad rysunkiem).
@@ -164,6 +166,11 @@ pub struct CamApp {
     history_seen: u64,
     /// Schowek krzywych (Ctrl+C / Ctrl+X → Ctrl+V): kontur i nazwa warstwy.
     clipboard: Vec<crate::doc::ClipItem>,
+    /// Zakładka „Sterowanie” i połączenie z procesem sterującym maszyną.
+    control: crate::control::ControlTab,
+    /// Okno „Ustawienia programu” i jego dział (0 ogólne, 1 widok, 2 moduły).
+    settings_open: bool,
+    settings_page: u8,
 }
 
 impl CamApp {
@@ -226,7 +233,15 @@ impl CamApp {
             open_source: None,
             history_seen: u64::MAX,
             clipboard: Vec::new(),
+            control: crate::control::ControlTab::new(
+                storage::saved_bool("machine_control", false),
+                storage::saved_bool("control_autoconnect", false),
+            ),
+            settings_open: false,
+            settings_page: 0,
         };
+        let m = app.machine();
+        app.control.startup(&cc.egui_ctx, &m);
         let mut files = files.into_iter();
         if let Some(p) = files.next() {
             app.open_any(p);
@@ -247,6 +262,27 @@ impl CamApp {
                         app.sim.jump_to_fraction = w[6..].parse().ok();
                     }
                     "model" => app.mode = ViewMode::Model,
+                    "control" => {
+                        app.control.enabled = true;
+                        app.mode = ViewMode::Control;
+                    }
+                    "settings" => {
+                        app.settings_open = true;
+                        app.settings_page = 2;
+                    }
+                    // zrzuty ekranu: połączenie z podanym portem (np. sim:grbl), bez zapisu maszyny
+                    w if w.starts_with("connect=") => {
+                        let mut m = app.machine();
+                        m.port = w[8..].to_string();
+                        app.control.enabled = true;
+                        app.mode = ViewMode::Control;
+                        app.control.connect(&cc.egui_ctx, &m);
+                    }
+                    "ports" => {
+                        app.control.enabled = true;
+                        app.mode = ViewMode::Control;
+                        app.control.dev_open_ports();
+                    }
                     "hidepaths" => app.sim.show_paths = false,
                     "simpaths" => app.sim.choose_paths(),
                     w if w.starts_with("tool=") => {
@@ -1323,7 +1359,9 @@ impl CamApp {
                 i.key_pressed(Key::Delete),
             )
         });
-        if self.mode == ViewMode::Visual {
+        if self.mode == ViewMode::Control {
+            // zakładka sterowania: klawisze należą do konsoli i ruchu ręcznego
+        } else if self.mode == ViewMode::Visual {
             if esc || tab {
                 self.mode = self.work_mode;
                 self.sim.playing = false;
@@ -1570,6 +1608,10 @@ impl CamApp {
                     self.export_gcode();
                 }
                 ui.separator();
+                if ui.button(tr!("Ustawienia programu…")).clicked() {
+                    self.settings_open = true;
+                }
+                ui.separator();
                 if ui.button(tr!("Zakończ")).clicked() {
                     ui.send_viewport_cmd(egui::ViewportCommand::Close);
                 }
@@ -1652,8 +1694,13 @@ impl CamApp {
                 }
                 ui.separator();
                 let ids: Vec<(u32, String)> = self.machines.machines.iter().map(|m| (m.id, m.name.clone())).collect();
+                let locked = self.control.locks_machine();
                 for (id, name) in ids {
-                    if ui.radio(self.machines.active == id, name).clicked() {
+                    if ui
+                        .add_enabled(!locked, egui::RadioButton::new(self.machines.active == id, name))
+                        .on_disabled_hover_text(tr!("Maszyna jest połączona — rozłącz ją w zakładce Sterowanie, aby zmienić maszynę."))
+                        .clicked()
+                    {
                         self.machines.active = id;
                         self.save_machines();
                         self.doc.ops_dirty = true;
@@ -1675,6 +1722,25 @@ impl CamApp {
                     .on_hover_text(tr!("Model, półfabrykat i ścieżki w widoku przestrzennym"));
             }
             ui.selectable_value(&mut self.mode, ViewMode::Visual, RichText::new(tr!("  Symulacja  ")).strong());
+            if self.control.enabled {
+                // kropka stanu maszyny rysowana obok napisu (czcionka nie ma znaku ●)
+                let dot = self.control.dot_color();
+                let selected = self.mode == ViewMode::Control;
+                let mut job = egui::text::LayoutJob::default();
+                let color = if selected { ui.visuals().selection.stroke.color } else { ui.visuals().widgets.inactive.text_color() };
+                // odstęp przed napisem na kropkę stanu
+                job.append(tr!("Sterowanie"), 16.0, egui::TextFormat::simple(egui::TextStyle::Button.resolve(ui.style()), color));
+                let r = ui.add(egui::Button::selectable(selected, job));
+                let x = r.rect.left() + ui.spacing().button_padding.x + 6.0;
+                ui.painter().circle_filled(egui::pos2(x, r.rect.center().y), 4.5, dot);
+                if r.clicked() {
+                    self.mode = ViewMode::Control;
+                }
+                let name = self.machine().name;
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    self.control.menu_chip(ui, &name);
+                });
+            }
         });
     }
 
@@ -1700,6 +1766,7 @@ impl CamApp {
                 });
             });
             let others: Vec<(u32, String)> = self.machines.machines.iter().map(|m| (m.id, m.name.clone())).collect();
+            let locked = self.control.locks_machine();
             ui.horizontal(|ui| {
                 let (r, resp) = ui.allocate_exact_size(egui::vec2(60.0, 44.0), egui::Sense::click());
                 crate::icons::draw_machine(ui.painter(), r, m.kind);
@@ -1707,7 +1774,7 @@ impl CamApp {
                     open = true;
                 }
                 ui.vertical(|ui| {
-                    if others.len() > 1 {
+                    if others.len() > 1 && !locked {
                         egui::ComboBox::from_id_salt("active_machine")
                             .width(ui.available_width() - 8.0)
                             .selected_text(RichText::new(&m.name).size(16.0).strong().color(Color32::WHITE))
@@ -1718,6 +1785,13 @@ impl CamApp {
                                     }
                                 }
                             });
+                    } else if locked {
+                        ui.horizontal(|ui| {
+                            ui.label(RichText::new(&m.name).size(16.0).strong().color(Color32::WHITE));
+                            crate::control::dot_label(ui, crate::control::GREEN, true, RichText::new(tr!("połączona")).small().color(crate::control::GREEN));
+                        })
+                        .response
+                        .on_hover_text(tr!("Maszyna jest połączona — rozłącz ją w zakładce Sterowanie, aby zmienić maszynę."));
                     } else {
                         ui.label(RichText::new(&m.name).size(16.0).strong().color(Color32::WHITE));
                     }
@@ -2635,6 +2709,124 @@ impl CamApp {
             });
     }
 
+    /// „Plik › Ustawienia programu…”: język, widok i moduły (sterowanie maszyną).
+    /// Zmiany działają od razu i są zapisywane.
+    fn settings_window(&mut self, ctx: &egui::Context) {
+        if !self.settings_open {
+            return;
+        }
+        let mut open = true;
+        egui::Window::new(tr!("Ustawienia programu"))
+            .open(&mut open)
+            .collapsible(false)
+            .resizable(false)
+            .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+            .show(ctx, |ui| {
+                ui.horizontal_top(|ui| {
+                    ui.vertical(|ui| {
+                        ui.set_width(170.0);
+                        for (i, name) in [tr!("Ogólne"), tr!("Widok"), tr!("Moduły")].into_iter().enumerate() {
+                            let b = egui::Button::selectable(self.settings_page == i as u8, RichText::new(name).size(15.0))
+                                .min_size(egui::vec2(170.0, 40.0));
+                            if ui.add(b).clicked() {
+                                self.settings_page = i as u8;
+                            }
+                        }
+                    });
+                    ui.separator();
+                    ui.vertical(|ui| {
+                        ui.set_width(560.0);
+                        ui.set_min_height(380.0);
+                        match self.settings_page {
+                            0 => {
+                                ui_kit::title(ui, "Język / Language");
+                                for l in cam_i18n::Lang::ALL {
+                                    let b = egui::Button::selectable(cam_i18n::lang() == l, RichText::new(l.name()).size(15.0))
+                                        .min_size(egui::vec2(220.0, 40.0));
+                                    if ui.add(b).clicked() {
+                                        cam_i18n::set_lang(l);
+                                        storage::save_language(l);
+                                        self.doc.ops_dirty = true;
+                                    }
+                                }
+                            }
+                            1 => {
+                                let mut gpu = self.sim.gpu_enabled;
+                                if ui
+                                    .checkbox(&mut gpu, RichText::new(tr!("Symulacja materiału na karcie graficznej (GPU)")).size(15.0))
+                                    .on_hover_text(tr!("Płynny ubytek materiału przy dużych programach. Na słabej karcie (np. zintegrowanej) wyłącz — wtedy symulację liczy procesor."))
+                                    .changed()
+                                {
+                                    self.sim.set_gpu_enabled(gpu);
+                                    storage::save_gpu_sim(gpu);
+                                }
+                                ui.add_space(6.0);
+                                ui.checkbox(&mut self.show_history, RichText::new(tr!("Historia zmian")).size(15.0));
+                            }
+                            _ => self.settings_modules(ui),
+                        }
+                    });
+                });
+            });
+        if !open {
+            self.settings_open = false;
+        }
+    }
+
+    fn settings_modules(&mut self, ui: &mut egui::Ui) {
+        let on = self.control.enabled;
+        let locked = self.control.locks_machine();
+        let accent = if on { crate::control::GREEN } else { Color32::from_gray(90) };
+        ui_kit::accent_card(ui, accent, |ui| {
+            let mut v = on;
+            let r = ui
+                .add_enabled(
+                    !(on && locked),
+                    egui::Checkbox::new(&mut v, RichText::new(tr!("Sterowanie maszyną (GRBL / FluidNC)")).size(16.0).strong()),
+                )
+                .on_disabled_hover_text(tr!("Maszyna jest połączona — rozłącz ją, zanim wyłączysz moduł."));
+            if r.changed() {
+                self.control.enabled = v;
+                storage::save_bool("machine_control", v);
+                if v {
+                    self.mode = ViewMode::Control;
+                } else if self.mode == ViewMode::Control {
+                    self.mode = ViewMode::Project;
+                }
+            }
+            ui.add_space(4.0);
+            ui.label(tr!("Dodaje zakładkę Sterowanie: połączenie z maszyną kablem USB, ruch ręczny, zerowanie, sonda, wysyłanie programu z projektu lub pliku."));
+            ui.label(tr!("W danej chwili połączona jest jedna maszyna — ta wybrana jako aktywna. Póki połączenie trwa, aktywnej maszyny nie da się zmienić."));
+            ui.label(tr!("Maszyną steruje osobny proces: obróbka trwa, gdy przygotowujesz następny projekt, i nie przerywa się, gdy okno Millwise się zamknie albo zawiesi."));
+            ui.label(RichText::new(tr!("Maszyny z LinuxCNC nie są obsługiwane (LinuxCNC ma własny interfejs sterowania).")).color(ui_kit::LABEL));
+            if on && locked {
+                ui.label(RichText::new(tr!("Maszyna jest połączona — rozłącz ją, zanim wyłączysz moduł.")).color(crate::control::AMBER));
+            }
+        });
+        if on {
+            ui.add_space(8.0);
+            let mut auto = self.control.autoconnect;
+            if ui.checkbox(&mut auto, RichText::new(tr!("Łącz z maszyną automatycznie po starcie programu")).size(15.0)).changed() {
+                self.control.autoconnect = auto;
+                storage::save_bool("control_autoconnect", auto);
+            }
+        }
+        ui.add_space(10.0);
+        egui::Frame::new()
+            .fill(crate::control::AMBER.gamma_multiply(0.1))
+            .stroke(egui::Stroke::new(1.0, crate::control::AMBER.gamma_multiply(0.6)))
+            .corner_radius(6.0)
+            .inner_margin(10.0)
+            .show(ui, |ui| {
+                ui.label(
+                    RichText::new(tr!(
+                        "Program nie zastępuje wyłącznika awaryjnego. Przycisk Stop w programie zatrzymuje maszynę programowo (reset sterownika) — sprzętowy E-STOP musi być pod ręką."
+                    ))
+                    .color(Color32::from_rgb(232, 201, 140)),
+                );
+            });
+    }
+
     fn about_window(&mut self, ctx: &egui::Context) {
         if !self.about_open {
             return;
@@ -2767,6 +2959,10 @@ impl eframe::App for CamApp {
             ctx.request_repaint_after(std::time::Duration::from_millis(100));
         }
 
+        self.control.refresh();
+        if self.mode == ViewMode::Control && !self.control.enabled {
+            self.mode = ViewMode::Project;
+        }
         egui::Panel::top("menu").show(ui, |ui| self.menu(ui));
         egui::Panel::bottom("status").show(ui, |ui| self.status_bar(ui));
         if self.mode == ViewMode::Model && self.doc.stock.model.is_none() {
@@ -2775,11 +2971,26 @@ impl eframe::App for CamApp {
         if self.work_mode == ViewMode::Model && self.doc.stock.model.is_none() {
             self.work_mode = ViewMode::Project;
         }
-        if self.mode != ViewMode::Visual {
+        if matches!(self.mode, ViewMode::Project | ViewMode::Model) {
             self.work_mode = self.mode;
         }
 
-        if self.mode == ViewMode::Visual {
+        if self.mode == ViewMode::Control {
+            let stock = self.doc.stock_box();
+            let id = self.machine().id;
+            let mut save = false;
+            match self.machines.machines.iter_mut().find(|m| m.id == id) {
+                Some(m) => save = self.control.ui(ui, m, stock),
+                None => {
+                    egui::CentralPanel::default().show(ui, |ui| {
+                        ui.label(tr!("Najpierw dodaj maszynę (menu Maszyny)."));
+                    });
+                }
+            }
+            if save {
+                self.save_machines();
+            }
+        } else if self.mode == ViewMode::Visual {
             // wizualizacja: tylko podgląd + symulacja (ze wszystkimi ścieżkami 3D)
             self.ensure_complete();
             let machine = self.machine();
@@ -2948,6 +3159,7 @@ impl eframe::App for CamApp {
         self.automation_window(&ctx);
         self.about_window(&ctx);
         self.shortcuts_window(&ctx);
+        self.settings_window(&ctx);
 
         // zakończona edycja (mysz puszczona, żadne pole nie jest edytowane) = krok historii
         let settled = !ctx.input(|i| i.pointer.any_down()) && !ctx.egui_wants_keyboard_input();

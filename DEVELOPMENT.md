@@ -72,6 +72,14 @@ stands still and reports a pause, so the user can jog and probe while changing
 the tool. "Stop" first holds the feed (the machine brakes and keeps its
 position), then resets the controller, so there is no alarm.
 
+The module is switched on in File › Settings… › Modules (`machine_control` in
+`~/.config/millwise/settings.json`, plus `control_autoconnect`); only then the
+Control tab appears. The port and its speed are stored with each machine
+(`port`, `baud` in `machines.json`). While a machine is connected, the active
+machine cannot be changed. Screenshots of the tab:
+`MILLWISE_OPEN=control`, `MILLWISE_OPEN=connect=sim:grbl` (connected to the
+simulator, nothing saved), `MILLWISE_OPEN=ports`, `MILLWISE_OPEN=settings`.
+
 Testing without a machine: the address `sim:grbl` or `sim:fluidnc` (optionally
 `?speed=20` to run faster) opens a simulated controller. The tests in
 `crates/cam-cnc/tests` run whole jobs on it; `cargo run -p cam-cnc --example

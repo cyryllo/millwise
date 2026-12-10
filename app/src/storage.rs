@@ -69,6 +69,29 @@ pub fn save_gpu_sim(on: bool) {
     let _ = std::fs::write(&p, serde_json::to_string_pretty(&v).unwrap_or_default());
 }
 
+/// Ustawienie tak/nie z `settings.json` (np. „machine_control”).
+pub fn saved_bool(key: &str, default: bool) -> bool {
+    let read = || -> Option<bool> {
+        let text = std::fs::read_to_string(config_file("settings.json")?).ok()?;
+        let v: serde_json::Value = serde_json::from_str(&text).ok()?;
+        v.get(key)?.as_bool()
+    };
+    read().unwrap_or(default)
+}
+
+pub fn save_bool(key: &str, on: bool) {
+    let Some(p) = config_file("settings.json") else { return };
+    let mut v: serde_json::Value = std::fs::read_to_string(&p)
+        .ok()
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or_else(|| serde_json::json!({}));
+    v[key] = serde_json::Value::Bool(on);
+    if let Some(dir) = p.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    let _ = std::fs::write(&p, serde_json::to_string_pretty(&v).unwrap_or_default());
+}
+
 // ---------- automatyzacja ----------
 
 /// Zapamiętane wybory „co zrobić z warstwą” (nazwa warstwy → kategoria).

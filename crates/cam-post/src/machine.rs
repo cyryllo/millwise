@@ -155,6 +155,11 @@ pub struct Machine {
     pub extension: String,
     pub header: String,
     pub footer: String,
+    // --- sterowanie maszyną (moduł „Sterowanie”) ---
+    /// Port USB sterownika (najlepiej stała nazwa z /dev/serial/by-id/); pusty = nie wybrano.
+    pub port: String,
+    /// Prędkość portu [bit/s].
+    pub baud: u32,
 }
 
 impl Default for Machine {
@@ -195,6 +200,8 @@ impl Default for Machine {
             extension: "nc".into(),
             header: String::new(),
             footer: String::new(),
+            port: String::new(),
+            baud: 115200,
         }
     }
 }
