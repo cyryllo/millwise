@@ -1,0 +1,760 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<title>Millwise — makieta: zakładka Sterowanie (GRBL / FluidNC)</title>
+<style>
+:root{
+  --bg:#1b1b1b; --panel:#1f2125; --card:#23262b; --stroke:#343940; --text:#d7d9dc; --dim:#8b9097;
+  --label:#9aa0a8; --blue:#3d7fe0; --teal:#3aa6b9; --green:#46be6e; --amber:#e0a63d; --red:#e0524d;
+  --btn:#2e3238; --btnh:#3a3f47; --mono:"JetBrains Mono","DejaVu Sans Mono",monospace;
+}
+*{box-sizing:border-box}
+body{margin:0;background:#101112;color:var(--text);font:13px/1.35 "Ubuntu","Inter",system-ui,sans-serif}
+/* ---- pasek makiety (poza oknem programu) ---- */
+.mock{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:10px 14px;background:#0b0c0d;border-bottom:1px solid #2a2d31}
+.mock b{color:#fff;margin-right:6px}
+.mock button{background:#22252a;border:1px solid #3a3f47;color:#cfd3d8;border-radius:14px;padding:4px 11px;cursor:pointer;font:inherit;font-size:12px}
+.mock button.on{background:#3d7fe0;border-color:#3d7fe0;color:#fff}
+.mock .sep{width:1px;height:20px;background:#333;margin:0 6px}
+.note{max-width:1840px;margin:8px auto 0;color:#9aa0a8;font-size:12px;padding:0 14px}
+/* ---- okno programu ---- */
+.win{width:1840px;height:880px;margin:10px auto 30px;background:var(--bg);border:1px solid #2c2f33;display:flex;flex-direction:column;position:relative;overflow:hidden}
+.menubar{height:28px;display:flex;align-items:center;gap:2px;padding:0 6px;background:#1b1b1b;border-bottom:1px solid #2a2d31;position:relative}
+.menubar .m{padding:3px 6px;border-radius:4px;cursor:default}
+.menubar .m:hover,.menubar .m.open{background:#2e3238}
+.menubar .vsep{width:1px;height:18px;background:#3a3f47;margin:0 8px}
+.menubar .tab{padding:3px 9px;border-radius:4px;cursor:pointer;font-weight:500}
+.menubar .tab.sel{background:#1f5a8c;color:#fff}
+.menubar .tab .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-left:6px;vertical-align:1px;background:#666}
+.menubar .right{margin-left:auto;display:flex;gap:8px;align-items:center;color:var(--dim);font-size:12px}
+.dd{position:absolute;top:27px;background:#25282d;border:1px solid #3a3f47;border-radius:6px;padding:4px;min-width:260px;z-index:20;box-shadow:0 8px 24px #0008;display:none}
+.dd div{padding:5px 10px;border-radius:4px}
+.dd div:hover{background:#33373e}
+.dd .dis{color:#666}
+.dd .dis:hover{background:none}
+.dd hr{border:0;border-top:1px solid #3a3f47;margin:4px 0}
+.dd .hint{font-size:11px;color:var(--amber);padding:4px 10px 6px}
+.main{flex:1;display:flex;min-height:0}
+.status{height:24px;border-top:1px solid #2a2d31;display:flex;align-items:center;gap:16px;padding:0 10px;font-size:12px;color:var(--dim)}
+.status b{color:var(--text);font-weight:500}
+/* ---- ramki ---- */
+.col{display:flex;flex-direction:column;gap:8px;padding:8px;overflow:hidden}
+.card{background:var(--card);border:1px solid var(--stroke);border-radius:8px;padding:9px 10px}
+.acc{border-radius:6px;padding:9px 10px}
+.acc.blue{background:#3d7fe01a;border:1px solid #3d7fe0b3}
+.acc.green{background:#46be6e1a;border:1px solid #46be6eb3}
+.acc.amber{background:#e0a63d1a;border:1px solid #e0a63db3}
+.acc.red{background:#e0524d22;border:1px solid #e0524dcc}
+.t{font-size:10px;letter-spacing:.06em;font-weight:700;color:var(--label);text-transform:uppercase;margin-bottom:6px;display:flex;align-items:center}
+.t .r{margin-left:auto;text-transform:none;letter-spacing:0;font-weight:400}
+.row{display:flex;align-items:center;gap:6px;margin:4px 0}
+.row label{color:var(--label);min-width:78px}
+.field{background:#141518;border:1px solid #30343a;border-radius:4px;padding:3px 7px;color:var(--text);flex:1;display:flex;justify-content:space-between}
+.field.sm{flex:0 0 auto;min-width:64px}
+.field .arr{color:#aaa;font-size:10px}
+.b{background:var(--btn);border:1px solid #3c4148;color:var(--text);border-radius:4px;padding:4px 10px;cursor:pointer;font:inherit;white-space:nowrap}
+.b:hover{background:var(--btnh)}
+.b.big{padding:9px 12px;font-size:14px;font-weight:500}
+.b.blue{background:#1f4f8a;border-color:#3d7fe0}
+.b.green{background:#1f5a33;border-color:#46be6e}
+.b.amber{background:#5e4513;border-color:#e0a63d}
+.b.red{background:#6b2421;border-color:#e0524d}
+.b:disabled,.b.dis{opacity:.35;cursor:not-allowed}
+.chips{display:flex;gap:4px;flex-wrap:wrap}
+.chip{white-space:nowrap;background:#2a2e34;border:1px solid #3a3f47;border-radius:12px;padding:2px 9px;font-size:12px;cursor:pointer}
+.chip.on{background:#1f4f8a;border-color:#3d7fe0;color:#fff}
+.small{font-size:11px;color:var(--dim)}
+.grow{flex:1}
+.hidden{display:none!important}
+/* ---- DRO ---- */
+.dro{display:grid;grid-template-columns:22px 1fr auto;gap:4px 8px;align-items:center}
+.dro .ax{font-weight:700;font-size:20px;color:#fff}
+.dro .v{font:600 26px var(--mono);text-align:right;color:#e8f0ff;background:#141518;border:1px solid #30343a;border-radius:4px;padding:1px 8px}
+.dro .mc{grid-column:1 / -1;padding-right:46px;text-align:right;font:11px var(--mono);color:var(--dim);margin-top:-3px}
+#ctl .dro .z0{min-width:58px;min-height:46px}
+.dro .v{min-height:46px;display:flex;align-items:center;justify-content:flex-end}
+.badge{display:inline-block;font-weight:700;font-size:15px;padding:4px 12px;border-radius:5px;letter-spacing:.04em}
+/* ---- jog ---- */
+.jog{display:grid;grid-template-columns:repeat(3,88px) 14px 88px;grid-template-rows:repeat(3,80px);gap:8px;justify-content:center}
+#ctl .jog .b{padding:0;font-size:24px;font-weight:600;border-radius:10px}
+#ctl .jog .home{font-size:13px;font-weight:400}
+#ctl .jog .zb{background:#2a3140}
+/* ---- dotyk: każdy cel co najmniej 44 px, bez informacji tylko w podpowiedziach ---- */
+#ctl .b{min-height:44px;font-size:14px;padding:6px 12px;border-radius:6px}
+#ctl .b.big{min-height:56px;font-size:16px}
+#ctl .chip{min-height:40px;display:inline-flex;align-items:center;justify-content:center;padding:0 14px;font-size:14px;border-radius:20px}
+#ctl .field{min-height:40px;align-items:center;font-size:14px}
+#ctl .row{margin:6px 0}
+#ctl .t{font-size:11px}
+.seg{display:flex}
+#ctl .seg .chip{flex:1;border-radius:0;margin-left:-1px;min-height:48px;font-size:15px}
+#ctl .seg .chip:first-child{border-radius:8px 0 0 8px}
+#ctl .seg .chip:last-child{border-radius:0 8px 8px 0}
+.num{font:600 16px var(--mono);min-width:86px;justify-content:center!important;text-align:center}
+.pm{width:48px;font-size:20px!important;padding:0!important}
+.ovr2{display:grid;grid-template-columns:62px 48px 1fr 48px 64px;gap:6px;align-items:center}
+.ovr2 .num{min-width:0}
+.ptabs{display:flex;gap:6px;align-items:center}
+.pbox{height:118px}
+/* ---- widok ---- */
+.view{flex:1;position:relative;background:#16181b;border-left:1px solid #2a2d31;border-right:1px solid #2a2d31;display:flex;flex-direction:column;min-width:0}
+.view svg{flex:1}
+.overlay{position:absolute;left:12px;top:10px;font-size:12px;color:var(--dim)}
+.prog{border-top:1px solid #2a2d31;padding:9px 12px;display:flex;flex-direction:column;gap:7px;background:#1b1d20}
+.bar{height:10px;background:#141518;border:1px solid #30343a;border-radius:5px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--green)}
+.gline{font:13px/1.55 var(--mono);height:118px;background:#141518;border:1px solid #30343a;border-radius:4px;padding:5px 8px;color:#cfd6e0;white-space:pre;overflow:hidden}
+.gline .cur{background:#3d7fe044;color:#fff}
+.gline .done{color:#5f6670}
+.console{font:12px var(--mono);background:#121315;border:1px solid #30343a;border-radius:4px;padding:6px 8px;height:118px;overflow:hidden;color:#b7bec7}
+.console .out{color:#7fc48f}
+.console .err{color:#ef7b76}
+.console .snd{color:#8fb7f0}
+.ovr{display:grid;grid-template-columns:70px 1fr 42px;gap:4px 6px;align-items:center}
+.slider{height:6px;background:#141518;border:1px solid #30343a;border-radius:3px;position:relative}
+.slider i{position:absolute;top:-5px;width:12px;height:14px;border-radius:3px;background:#9fb9e3}
+.slider s{position:absolute;inset:0;background:#3d7fe066;border-radius:3px}
+.leds{display:flex;gap:10px;font-size:11px;color:var(--dim)}
+.leds span:before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:#444;margin-right:4px;vertical-align:-1px}
+.leds .lit:before{background:var(--amber)}
+/* ---- okno modalne ---- */
+.modal-bg{position:absolute;inset:28px 0 24px 0;background:#0007;display:flex;align-items:flex-start;justify-content:center;padding-top:60px;z-index:30}
+.modal{width:720px;background:#202227;border:1px solid #444a52;border-radius:8px;box-shadow:0 14px 40px #000a}
+.modal .hd{padding:9px 12px;border-bottom:1px solid #33373e;font-weight:600;display:flex}
+.modal .hd span{margin-left:auto;color:var(--dim);cursor:pointer}
+.modal .bd{display:flex;min-height:380px}
+.modal .side{width:170px;border-right:1px solid #33373e;padding:8px}
+.modal .side div{padding:6px 9px;border-radius:4px;margin-bottom:2px}
+.modal .side .sel{background:#1f4f8a}
+.modal .ct{flex:1;padding:12px 16px}
+.modal .ft{padding:9px 12px;border-top:1px solid #33373e;display:flex;justify-content:flex-end;gap:8px}
+.module{border:1px solid #3a3f47;border-radius:8px;padding:12px;display:flex;gap:12px;align-items:flex-start;margin-bottom:10px}
+.module.on{border-color:#46be6e99;background:#46be6e10}
+.sw{width:40px;height:22px;border-radius:11px;background:#3a3f47;position:relative;flex:0 0 40px;cursor:pointer;margin-top:2px}
+.sw:after{content:"";position:absolute;width:16px;height:16px;border-radius:50%;background:#ddd;top:3px;left:3px;transition:.15s}
+.sw.on{background:var(--green)}
+.sw.on:after{left:21px}
+.module h4{margin:0 0 4px;font-size:14px}
+.module p{margin:3px 0;color:var(--dim);font-size:12px}
+.warnbox{background:#e0a63d18;border:1px solid #e0a63d88;border-radius:6px;padding:8px 10px;font-size:12px;color:#e8c98c;margin-top:8px}
+.tcbox{position:absolute;left:50%;top:40px;transform:translateX(-50%);width:520px;z-index:10}
+.empty{flex:1;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:10px;color:var(--dim)}
+.locked{position:relative}
+.locked:after{content:"🔒";position:absolute;right:6px;top:4px;font-size:11px}
+/* ---- okna po przyciskach (dotyk) ---- */
+.dlgbg{position:absolute;inset:28px 0 24px 0;background:#000a;display:flex;align-items:center;justify-content:center;z-index:40}
+.dlg{width:760px;max-height:820px;background:#202227;border:1px solid #4a5058;border-radius:10px;box-shadow:0 18px 50px #000c;display:flex;flex-direction:column}
+.dlg .dh{padding:14px 18px;border-bottom:1px solid #33373e;font-size:17px;font-weight:600;display:flex;align-items:center;gap:10px}
+.dlg .dh .x{margin-left:auto;width:44px;height:44px;border-radius:8px;display:flex;align-items:center;justify-content:center;cursor:pointer;color:#aaa;font-size:20px}
+.dlg .dh .x:hover{background:#2e3238}
+.dlg .db{padding:16px 18px;overflow:auto;font-size:14px}
+.dlg .df{padding:12px 18px;border-top:1px solid #33373e;display:flex;gap:10px;justify-content:flex-end}
+.dlg .b{min-height:48px;font-size:15px;padding:6px 16px;border-radius:7px}
+.dlg .b.big{min-height:60px;font-size:17px;min-width:200px}
+.dlg .chip{min-height:44px;display:inline-flex;align-items:center;justify-content:center;padding:0 16px;font-size:15px}
+.dlg .seg .chip{flex:1;border-radius:0;margin-left:-1px}
+.dlg .seg .chip:first-child{border-radius:8px 0 0 8px}.dlg .seg .chip:last-child{border-radius:0 8px 8px 0}
+.dlg .field{min-height:44px;align-items:center;font-size:15px}
+.dlg .num{font:600 17px var(--mono);min-width:110px}
+.dlg .pm{width:52px}
+.prm{display:grid;grid-template-columns:190px 52px 120px 52px 1fr;gap:8px;align-items:center;margin:8px 0}
+.prm .u{color:var(--dim);font-size:13px}
+.steps{margin:0;padding:0;list-style:none;counter-reset:s}
+.steps li{counter-increment:s;display:flex;gap:10px;align-items:flex-start;margin:0 0 10px}
+.steps li:before{content:counter(s);flex:0 0 28px;height:28px;border-radius:50%;background:#2e3238;border:1px solid #4a5058;display:flex;align-items:center;justify-content:center;font-weight:600}
+.steps li.ok:before{content:"✓";background:#1f5a33;border-color:#46be6e}
+.lamp{display:inline-flex;align-items:center;gap:8px;padding:8px 14px;border-radius:8px;border:1px solid #4a5058;background:#17191c;font-weight:600}
+.lamp i{width:16px;height:16px;border-radius:50%;background:#555}
+.lamp.on{border-color:#46be6e}.lamp.on i{background:#46be6e;box-shadow:0 0 10px #46be6e}
+.opl{display:flex;flex-direction:column;gap:6px}
+.opl .it{display:flex;align-items:center;gap:12px;min-height:56px;padding:6px 14px;border:1px solid #3a3f47;border-radius:8px;background:#26292e;cursor:pointer}
+.opl .it.on{border-color:#3d7fe0;background:#1f4f8a55}
+.opl .it .bar2{width:6px;align-self:stretch;border-radius:3px}
+.opl .it .tm{margin-left:auto;color:var(--dim);font:13px var(--mono)}
+.okbox{background:#46be6e18;border:1px solid #46be6e88;border-radius:8px;padding:12px 14px;color:#a9e2bb}
+.badbox{background:#e0524d18;border:1px solid #e0524d99;border-radius:8px;padding:12px 14px;color:#f1b0ad}
+.chk{display:flex;align-items:center;gap:12px;min-height:52px;padding:4px 12px;border:1px solid #3a3f47;border-radius:8px;margin-bottom:6px;cursor:pointer;background:#26292e}
+.chk i{width:28px;height:28px;border-radius:6px;border:2px solid #6a717b;flex:0 0 28px;display:flex;align-items:center;justify-content:center;font-style:normal;font-weight:700}
+.chk.on{border-color:#46be6e88}.chk.on i{background:#46be6e;border-color:#46be6e;color:#102014}
+.chk .auto{margin-left:auto;font-size:12px;color:var(--dim)}
+.toast{position:absolute;left:50%;bottom:300px;transform:translateX(-50%);background:#25282d;border:1px solid #46be6e;border-radius:10px;padding:8px 8px 8px 16px;display:flex;align-items:center;gap:14px;font-size:15px;box-shadow:0 8px 24px #000a;z-index:35}
+.toast .b{min-height:48px;font-size:15px}
+.jobstrip{height:58px;flex:0 0 58px;display:flex;align-items:center;gap:12px;padding:0 12px;background:#1a2638;border-bottom:2px solid #3d7fe0;font-size:14px}
+.jobstrip .b{min-height:44px;font-size:14px;padding:6px 14px;border-radius:6px}
+.jobstrip .dotb{width:12px;height:12px;border-radius:50%;background:#3d7fe0;box-shadow:0 0 8px #3d7fe0}
+.code{font:14px var(--mono);background:#111214;border:1px solid #3a3f47;border-radius:6px;padding:10px 12px;display:flex;align-items:center;gap:10px}
+.code span{flex:1}
+.mock2{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:0 14px 10px;background:#0b0c0d;border-bottom:1px solid #2a2d31}
+.mock2 b{color:#fff;margin-right:6px}
+.mock2 button{background:#22252a;border:1px solid #3a3f47;color:#cfd3d8;border-radius:14px;padding:4px 11px;cursor:pointer;font:inherit;font-size:12px}
+</style>
+</head>
+<body>
+
+<div class="mock">
+  <b>Makieta — stan:</b>
+  <button data-s="settings">Ustawienia programu</button>
+  <button data-s="off">Moduł wyłączony</button>
+  <span class="sep"></span>
+  <button data-s="linuxcnc">Maszyna LinuxCNC</button>
+  <button data-s="disc">Rozłączona</button>
+  <button data-s="idle" class="on">Połączona · bezczynna</button>
+  <button data-s="run">Praca</button>
+  <button data-s="hold">Wstrzymanie</button>
+  <button data-s="tool">Zmiana narzędzia</button>
+  <button data-s="alarm">Alarm</button>
+  <button data-s="bg">Praca w tle · edycja innego projektu</button>
+  <span class="sep"></span>
+  <button id="menuBtn">Menu „Maszyny” przy połączeniu</button>
+</div>
+<div class="mock2"><b>Okna po przyciskach:</b>
+  <button data-d="probe">⤓ Sonda Z</button><button data-d="home">⌂ Bazowanie</button><button data-d="unlock">Odblokuj (po alarmie)</button>
+  <button data-d="zero">X0 / Zero XY</button><button data-d="goto">Idź do X0 Y0</button><button data-d="tcpos">Pozycja zmiany narz.</button>
+  <button data-d="start">▶ Start</button><button data-d="from">Zacznij od…</button><button data-d="outline">⬚ Objedź obrys</button>
+  <button data-d="ports">Wybór portu USB</button><button data-d="perm">Brak uprawnień do portu</button><button data-d="check">Sprawdź program</button><button data-d="stop">■ Stop</button><button data-d="disconnect">Zamknięcie Millwise w trakcie pracy</button>
+</div>
+<div class="note">Kliknij stan powyżej albo przycisk w oknie programu — otworzy się okno, które ten przycisk pokazuje. W oknie: zakładka „Sterowanie” w pasku menu, przełącznik modułu w „Plik › Ustawienia programu…”, kropka przy zakładce = stan połączenia.</div>
+
+<div class="win" id="win">
+  <!-- ======= pasek menu ======= -->
+  <div class="menubar">
+    <span class="m">Plik</span><span class="m">Edycja</span><span class="m">Widok</span><span class="m">Narzędzia</span>
+    <span class="m" id="mMaszyny">Maszyny</span><span class="m">Pomoc</span>
+    <span class="vsep"></span>
+    <span class="tab">Projekt 2D</span>
+    <span class="tab">Symulacja</span>
+    <span class="tab sel" id="tabCtl">Sterowanie<span class="dot" id="tabDot"></span></span>
+    <div class="right" id="mbRight"></div>
+
+    <div class="dd" id="ddMaszyny" style="left:214px">
+      <div>Maszyny…</div><hr>
+      <div class="dis">◉ Frezarka 6040</div>
+      <div class="dis">○ Mini CNC 3018</div>
+      <div class="dis">○ Router 1325 (LinuxCNC)</div>
+      <div class="hint">Połączono z „Frezarka 6040” — rozłącz w zakładce Sterowanie, aby zmienić maszynę.</div>
+    </div>
+  </div>
+
+  <!-- ======= zakładka Sterowanie ======= -->
+  <div class="main" id="ctl">
+    <!-- lewa kolumna: połączenie + pozycja -->
+    <div class="col" style="width:340px">
+      <div class="acc blue" id="connCard">
+        <div class="t">Połączenie <span class="r" id="connState"></span></div>
+        <div class="row"><label>Maszyna</label><div class="field" id="machField"><span><b>Frezarka 6040</b> · FluidNC</span><span class="arr">▼</span></div></div>
+        <div class="row" id="rowPort"><label>Port USB</label><div class="field" id="portField" style="cursor:pointer;flex-direction:column;align-items:flex-start;justify-content:center;position:relative;padding-right:24px"><span><b>/dev/ttyUSB0</b></span><span class="small" style="font-size:11px">CP2102 · FluidNC</span><span class="arr" style="position:absolute;right:8px;top:50%;transform:translateY(-50%)">▼</span></div><button class="b" id="portScan" title="Szukaj portów ponownie">⟳</button></div>
+        <div class="row" id="rowBaud"><label>Prędkość</label><div class="field"><span>115200 bit/s</span><span class="arr">▼</span></div></div>
+        <div class="row" style="margin-top:8px"><button class="b big blue grow" id="btnConn">Połącz</button></div>
+        <div class="small" id="connInfo" style="margin-top:4px;font-size:12px"></div>
+      </div>
+
+      <div class="card" id="posCard">
+        <div class="t">Pozycja <span class="r"><span class="field sm" style="display:inline-flex;padding:0 6px">G54 <span class="arr">&nbsp;▼</span></span></span></div>
+        <div style="text-align:center;margin:2px 0 8px"><span class="badge" id="badge">IDLE</span></div>
+        <div class="dro">
+          <span class="ax">X</span><span class="v" id="vx">12.500</span><button class="b z0" title="Ustaw zero X w tym miejscu">X0</button>
+          <span class="mc">maszyna −287.500</span>
+          <span class="ax">Y</span><span class="v" id="vy">40.000</span><button class="b z0">Y0</button>
+          <span class="mc">maszyna −160.000</span>
+          <span class="ax">Z</span><span class="v" id="vz">5.000</span><button class="b z0">Z0</button>
+          <span class="mc">maszyna −12.300</span>
+        </div>
+        <div class="row" style="margin-top:8px"><button class="b grow">Zero XY</button><button class="b grow">Zero XYZ</button><button class="b grow" title="Szybki ruch do X0 Y0 na bezpiecznym Z">Idź do X0 Y0</button></div>
+        <div class="row"><span class="small grow">Posuw <b id="fr">0</b> mm/min · obroty <b id="ss">0</b> obr/min · narzędzie <b>T1</b></span></div>
+        <div class="leds"><span>Krańc. X</span><span>Krańc. Y</span><span>Krańc. Z</span><span id="ledProbe">Sonda</span><span>Drzwi</span></div>
+      </div>
+
+      <div class="card">
+        <div class="t">Maszyna</div>
+        <div class="row"><button class="b grow" title="$H — bazowanie wszystkich osi">⌂ Bazowanie</button><button class="b grow" id="btnUnlock" title="$X — zdejmij blokadę po alarmie">Odblokuj</button></div>
+        <div class="row"><button class="b grow" title="Pomiar Z płytką (grubość z ustawień maszyny: 20.0 mm)">⤓ Sonda Z</button><button class="b grow" title="Ruch do pozycji zmiany narzędzia z ustawień maszyny">Pozycja zmiany narz.</button></div>
+      </div>
+    </div>
+
+    <!-- środek: podgląd ścieżki + program -->
+    <div class="view">
+      <div class="overlay" id="ovl">Widok z góry · pole robocze 600 × 400 mm · <span style="color:#46be6e">■</span> wykonane &nbsp;<span style="color:#5c6470">■</span> do wykonania &nbsp;<span style="color:#ff5a5a">✛</span> narzędzie</div>
+      <svg id="svg" viewBox="0 0 1000 560" preserveAspectRatio="xMidYMid meet">
+        <defs>
+          <pattern id="g" width="20" height="20" patternUnits="userSpaceOnUse"><path d="M20 0H0V20" fill="none" stroke="#22262b" stroke-width="1"/></pattern>
+        </defs>
+        <rect width="1000" height="560" fill="url(#g)"/>
+        <!-- pole robocze maszyny -->
+        <rect x="80" y="40" width="840" height="480" fill="none" stroke="#3a4048" stroke-dasharray="6 5"/>
+        <text x="90" y="58" fill="#5c6470" font-size="12">pole robocze</text>
+        <!-- półfabrykat -->
+        <rect x="200" y="140" width="420" height="272" fill="#2b2f35" stroke="#454b54"/>
+        <g fill="none" stroke-width="2.2" stroke-linejoin="round">
+          <!-- wiercenie (wykonane) -->
+          <g class="done1" stroke="#46be6e"><circle cx="240" cy="180" r="7"/><circle cx="580" cy="180" r="7"/><circle cx="240" cy="372" r="7"/><circle cx="580" cy="372" r="7"/></g>
+          <!-- kieszeń -->
+          <g id="pocket" stroke="#5c6470">
+            <rect x="330" y="230" width="120" height="96" rx="10"/><rect x="342" y="242" width="96" height="72" rx="6"/><rect x="354" y="254" width="72" height="48" rx="4"/>
+          </g>
+          <rect x="480" y="262" width="88" height="22" rx="11" stroke="#5c6470"/>
+          <!-- profil -->
+          <rect x="212" y="152" width="396" height="248" rx="26" stroke="#5c6470"/>
+        </g>
+        <!-- zero przedmiotu -->
+        <g transform="translate(212,400)"><circle r="9" fill="#fff"/><path d="M0 -9A9 9 0 0 1 9 0H0Z M0 9A9 9 0 0 1 -9 0H0Z" fill="#111"/><path d="M0 0H60" stroke="#e05050" stroke-width="2"/><path d="M0 0V-60" stroke="#46be6e" stroke-width="2"/></g>
+        <text x="190" y="428" fill="#9aa0a8" font-size="12">X0 Y0</text>
+        <!-- pozycja narzędzia -->
+        <g id="toolMark" transform="translate(362,260)">
+          <circle r="11" fill="#ff5a5a33" stroke="#ff5a5a" stroke-width="2"/><path d="M-18 0H18M0 -18V18" stroke="#ff5a5a" stroke-width="1.5"/>
+        </g>
+      </svg>
+      <div class="empty hidden" id="emptyView"></div>
+
+      <div class="prog" id="progPanel">
+        <div class="row" style="margin:0">
+          <span class="t" style="margin:0">Program</span>
+          <div class="chips" id="srcChips" style="margin-left:10px;flex-wrap:nowrap"></div>
+          <span class="small" id="srcInfo" style="margin-left:10px"></span>
+          <span class="grow"></span>
+          <span class="small" id="checkInfo" style="color:#46be6e">✓ mieści się w polu roboczym · zero ustawione</span>
+        </div>
+        <div class="row" style="margin:0;gap:10px">
+          <div class="bar grow"><i id="barFill" style="width:0%"></i></div>
+          <span class="small" id="progTxt" style="min-width:330px;text-align:right">linia 0 / 4 812 · 0:00 / ok. 14:53</span>
+        </div>
+        <div class="ptabs"><div class="seg" style="width:260px"><span class="chip on" id="ptG">G-code</span><span class="chip" id="ptC">Konsola</span></div>
+          <div class="grow"></div>
+          <div class="row hidden" id="consIn" style="margin:0;flex:1;max-width:620px"><div class="field"><span style="color:#666">polecenie, np. $$ albo G0 X0 Y0</span></div><button class="b">Wyślij</button><button class="b">$$</button><button class="b">$#</button></div>
+        </div>
+        <div class="gline pbox" id="gline"></div>
+        <div class="console pbox hidden" id="cons"></div>
+        <div class="row" style="margin:0;gap:8px">
+          <button class="b big green" id="bStart" style="min-width:180px">▶ Start</button>
+          <button class="b big amber" id="bHold" style="min-width:180px">❚❚ Wstrzymaj</button>
+          <button class="b big red" id="bStop" style="min-width:180px">■ Stop</button>
+          <button class="b" title="Rusza od wskazanej operacji lub linii; najpierw podjeżdża bezpiecznie na wysokości i włącza wrzeciono">Zacznij od…</button>
+          <span class="grow"></span>
+          <button class="b" title="Przejazd po obrysie programu na bezpiecznym Z — sprawdzenie, czy wszystko mieści się na materiale">⬚ Objedź obrys</button>
+          <button class="b" title="$C — sprawdzenie programu przez sterownik bez ruchu">Sprawdź program</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- prawa kolumna: ruch ręczny, wrzeciono, korekty (rozmiary pod palec) -->
+    <div class="col" style="width:440px">
+      <div class="card" id="jogCard">
+        <div class="t">Ruch ręczny <span class="r small">w trybie „ciągły”: ruch trwa, póki trzymasz palec</span></div>
+        <div class="jog">
+          <button class="b">↖</button><button class="b">Y+</button><button class="b">↗</button><span></span><button class="b zb">Z+</button>
+          <button class="b">X−</button><button class="b home">■<br>stop</button><button class="b">X+</button><span></span><button class="b home zb">Z<br>bezpieczne</button>
+          <button class="b">↙</button><button class="b">Y−</button><button class="b">↘</button><span></span><button class="b zb">Z−</button>
+        </div>
+        <div class="t" style="margin-top:12px">Krok [mm]</div>
+        <div class="seg"><span class="chip">0.01</span><span class="chip">0.1</span><span class="chip on">1</span><span class="chip">10</span><span class="chip">ciągły</span></div>
+        <div class="row" style="margin-top:10px"><label style="min-width:72px">Posuw XY</label><button class="b pm">−</button><div class="field num">2000</div><button class="b pm">+</button><span class="small">mm/min<br>Z: 600</span></div>
+      </div>
+
+      <div class="card" id="spCard">
+        <div class="t">Wrzeciono i chłodzenie</div>
+        <div class="row"><button class="b grow">⟳ Włącz</button><button class="b grow">■ Wyłącz</button><button class="b pm">−</button><div class="field num">18000</div><button class="b pm">+</button></div>
+        <div class="row"><button class="b grow">Mgła</button><button class="b grow">Chłodziwo</button><button class="b grow">Chłodz. wył.</button></div>
+      </div>
+
+      <div class="card" id="ovrCard">
+        <div class="t">Korekty w czasie pracy <span class="r small">− / + = o 10%</span></div>
+        <div class="ovr2">
+          <span>Posuw</span><button class="b pm">−</button><div class="field num" id="ovF">100%</div><button class="b pm">+</button><button class="b">100%</button>
+          <span>Obroty</span><button class="b pm">−</button><div class="field num">100%</div><button class="b pm">+</button><button class="b">100%</button>
+        </div>
+        <div class="row" style="margin-top:8px"><label style="min-width:62px">Szybkie</label><div class="seg grow"><span class="chip">25%</span><span class="chip">50%</span><span class="chip on">100%</span></div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======= Projekt 2D w trakcie pracy maszyny (proces w tle) ======= -->
+  <div class="main hidden" id="proj" style="flex-direction:column">
+    <div class="jobstrip">
+      <span class="dotb"></span><b>Frezarka 6040 — praca</b>
+      <span class="small" style="font-size:13px">test.millwise · operacja 2/3 Kieszeń</span>
+      <div class="bar" style="width:240px"><i style="width:38%;background:#3d7fe0"></i></div><span class="small" style="font-size:13px">38% · 5:41 / ok. 14:53</span>
+      <span class="grow"></span>
+      <span class="small" style="font-size:13px">obudowa.millwise —</span><button class="b" onclick="this.textContent='✓ Następny w kolejce';this.disabled=true">Ustaw jako następny</button>
+      <button class="b amber">❚❚ Wstrzymaj</button><button class="b red">■ Stop</button><button class="b blue" onclick="state='run';render()">Sterowanie ›</button>
+    </div>
+    <div style="flex:1;overflow:hidden;position:relative"><img src="../docs/screenshot.png" alt="Projekt 2D" style="display:block;width:1840px;margin-top:-29px">
+      <div style="position:absolute;left:50%;top:14px;transform:translateX(-50%);background:#25282dee;border:1px solid #3d7fe0;border-radius:8px;padding:8px 14px;font-size:13px;color:#cfd6e0">Makieta: tu normalna praca nad innym projektem — maszyna dalej frezuje w osobnym procesie</div></div>
+  </div>
+
+  <!-- ======= okno zmiany narzędzia ======= -->
+  <div class="tcbox acc amber hidden" id="tcBox" style="background:#2b2516">
+    <div class="t" style="color:#e8c98c">Zmiana narzędzia — program wstrzymany (M6)</div>
+    <div style="font-size:15px;margin:4px 0 8px">Włóż <b>T1 · Frez płaski 6 mm · Ø6 mm</b> (był: T6 Ø6 wiertło)</div>
+    <div class="small" style="margin-bottom:8px">Wrzeciono stoi, maszyna w pozycji zmiany narzędzia. Po wymianie zmierz długość nowego narzędzia — zero X/Y zostaje bez zmian.</div>
+    <div class="row"><span class="small" style="min-width:16px">1.</span><span class="grow">Wymień narzędzie</span><span style="color:#46be6e">✓</span></div>
+    <div class="row"><span class="small" style="min-width:16px">2.</span><span class="grow">Połóż płytkę i zmierz Z</span><button class="b">⤓ Sonda Z</button></div>
+    <div class="row" style="margin-top:8px"><button class="b green grow">▶ Kontynuuj program</button><button class="b red">■ Przerwij</button></div>
+  </div>
+
+  <!-- ======= okno ustawień programu ======= -->
+  <div class="modal-bg hidden" id="settings">
+    <div class="modal">
+      <div class="hd">Ustawienia programu<span id="setClose">✕</span></div>
+      <div class="bd">
+        <div class="side"><div>Ogólne</div><div>Widok</div><div class="sel">Moduły</div></div>
+        <div class="ct">
+          <div class="module" id="modCnc">
+            <div class="sw" id="swCnc"></div>
+            <div>
+              <h4>Sterowanie maszyną (GRBL / FluidNC)</h4>
+              <p>Dodaje zakładkę <b>Sterowanie</b>: połączenie z maszyną kablem USB (GRBL i FluidNC — tylko po kablu), ruch ręczny, zerowanie, sonda, wysyłanie programu z projektu lub pliku.</p>
+              <p>Maszyną steruje <b>osobny proces</b>: obróbka trwa, gdy przygotowujesz następny projekt, i nie przerywa się, gdy okno Millwise się zamknie albo zawiesi.</p>
+              <p>W danej chwili połączona jest <b>jedna maszyna</b> — ta wybrana jako aktywna. Póki połączenie trwa, aktywnej maszyny nie da się zmienić.</p>
+              <p>Maszyny z LinuxCNC nie są obsługiwane (LinuxCNC ma własny interfejs sterowania).</p>
+            </div>
+          </div>
+          <div class="row"><label style="min-width:200px">Łącz automatycznie po starcie</label><span class="chip">tak</span><span class="chip on">nie</span></div>
+          <div class="row"><label style="min-width:200px">Pytaj przed startem programu</label><span class="chip on">tak</span><span class="chip">nie</span></div>
+          <div class="row"><label style="min-width:200px">Odświeżanie pozycji</label><div class="field sm"><span>5 × na s</span><span class="arr">▼</span></div></div>
+          <div class="warnbox">Program nie zastępuje wyłącznika awaryjnego. Przycisk „Stop” w programie zatrzymuje maszynę programowo (reset sterownika) — sprzętowy E-STOP musi być pod ręką.</div>
+        </div>
+      </div>
+      <div class="ft"><button class="b" id="setCancel">Anuluj</button><button class="b blue" id="setOk">OK</button></div>
+    </div>
+  </div>
+
+  <div class="dlgbg hidden" id="dlgbg"><div class="dlg" id="dlg"></div></div>
+  <div class="toast hidden" id="toast"></div>
+
+  <div class="status">
+    <span>X <b id="sx">12.500</b></span><span>Y <b id="sy">40.000</b></span>
+    <span>|</span><span id="stLine">Sterowanie: Frezarka 6040 · /dev/ttyUSB0 · FluidNC 3.9.4</span>
+    <span class="grow"></span>
+    <span>Ctrl+R = start · Spacja = wstrzymaj / wznów · Esc = stop ruchu ręcznego · strzałki = ruch XY · PgUp/PgDn = Z</span>
+  </div>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+let moduleOn=true, state="idle", via="usb";
+
+const STATES={
+  idle:{badge:["IDLE","#46be6e"],dot:"#46be6e",conn:true,prog:0,line:0},
+  run:{badge:["PRACA","#3d7fe0"],dot:"#3d7fe0",conn:true,prog:38,line:1834},
+  hold:{badge:["WSTRZYMANA","#e0a63d"],dot:"#e0a63d",conn:true,prog:38,line:1834},
+  tool:{badge:["ZMIANA NARZĘDZIA","#e0a63d"],dot:"#e0a63d",conn:true,prog:12,line:571},
+  alarm:{badge:["ALARM 1","#e0524d"],dot:"#e0524d",conn:true,prog:38,line:1834},
+  bg:{badge:["PRACA","#3d7fe0"],dot:"#3d7fe0",conn:true,prog:38,line:1834},
+  disc:{badge:["ROZŁĄCZONA","#8b9097"],dot:"#666",conn:false},
+  linuxcnc:{badge:["—","#8b9097"],dot:"#666",conn:false},
+};
+
+const CONS={
+  idle:[["out","Grbl 3.9.4 [FluidNC v3.9.4 '$' for help]"],["snd","> $I"],["out","[VER:3.9.4 FluidNC v3.9.4:]"],["out","[MSG:Machine: Frezarka 6040]"],["snd","> $H"],["out","ok"],["snd","> G10 L20 P1 X0 Y0"],["out","ok"]],
+  run:[["out","ok"],["out","ok"],["snd","> G1 X42.317 Y51.204 F1200"],["out","ok"],["snd","> G1 X42.480 Y51.890"],["out","ok"]],
+  hold:[["out","ok"],["snd","> !   (wstrzymanie)"],["out","<Hold:0|MPos:-245.183,-148.796,-17.300|FS:0,18000>"]],
+  tool:[["out","ok"],["snd","> M6 T1"],["out","[MSG: zmiana narzędzia — program wstrzymany]"],["snd","> G53 G0 Z-5"],["out","ok"]],
+  alarm:[["out","ok"],["err","ALARM:1  Wyłącznik krańcowy — osie zatrzymane, pozycja niepewna"],["err","[MSG:Reset to continue]"]],
+  disc:[["out","Nie połączono."]],
+  linuxcnc:[],
+};
+
+function gline(st){
+  if(!["run","hold","alarm","tool"].includes(st)) return '<span class="cur">N1 G21 G90 G17 G94          (Millwise · Frezarka 6040 · GRBL/FluidNC)</span>\nN2 G54\nN3 T6 M6     (wiercenie · T6 Ø6)';
+  if(st==="tool") return '<span class="done">N569 G0 Z5.000\nN570 M5</span>\n<span class="cur">N571 T1 M6     (kieszeń · T1 frez płaski 6 mm)</span>\nN572 S18000 M3';
+  return '<span class="done">N1832 G1 X42.104 Y50.617\nN1833 G1 X42.317 Y51.204</span>\n<span class="cur">N1834 G1 X42.480 Y51.890</span>\nN1835 G1 X42.511 Y52.613';
+}
+
+function render(){
+  document.querySelectorAll(".mock button[data-s]").forEach(b=>b.classList.toggle("on",b.dataset.s===state||(state==="settings"&&b.dataset.s==="settings")));
+  const showSettings = state==="settings";
+  $("settings").classList.toggle("hidden",!showSettings);
+  $("swCnc").classList.toggle("on",moduleOn); $("modCnc").classList.toggle("on",moduleOn);
+
+  const view = state==="settings" ? "disc" : state;   // pod oknem ustawień: maszyna rozłączona
+  const st = STATES[view] || STATES.idle;
+  const off = state==="off" || !moduleOn;
+  $("tabCtl").classList.toggle("hidden",off);
+  const bg = state==="bg";
+  $("ctl").classList.toggle("hidden",off||bg);
+  $("proj").classList.toggle("hidden",!bg);
+  document.querySelectorAll(".menubar .tab")[0].classList.toggle("sel",off||bg);
+  $("tabCtl").classList.toggle("sel",!off&&!bg);
+  $("tabDot").style.background=st.dot;
+
+  // połączenie
+  const conn = st.conn, lcnc = state==="linuxcnc";
+  $("connCard").className="acc "+(lcnc?"amber":conn?(state==="alarm"?"red":"green"):"blue");
+  $("connState").innerHTML = lcnc?"":conn?'<span style="color:#46be6e">● połączona</span>':'<span class="small">○ rozłączona</span>';
+  $("machField").innerHTML = lcnc?'<span><b>Router 1325</b> · LinuxCNC</span><span class="arr">▼</span>':'<span><b>Frezarka 6040</b> · FluidNC</span><span class="arr">▼</span>';
+  $("machField").classList.toggle("locked",conn);
+  $("machField").title = conn?"Rozłącz, aby zmienić maszynę":"Aktywna maszyna (to samo co w menu Maszyny)";
+  // po połączeniu ustawienia portu zwijają się do jednej linii — miejsce na duże przyciski
+  const fold = lcnc||conn;
+  $("rowPort").classList.toggle("hidden",fold);
+  $("rowBaud").classList.toggle("hidden",fold);
+  $("btnConn").textContent = conn?"Rozłącz":"Połącz";
+  $("btnConn").className = "b big grow "+(conn?"":"blue");
+  $("btnConn").disabled = lcnc || state==="run";
+  $("btnConn").title = state==="run"?"Najpierw zatrzymaj program":"";
+  $("connInfo").innerHTML = lcnc
+    ? '<span style="color:#e8c98c">Ta maszyna używa LinuxCNC — Millwise steruje tylko GRBL i FluidNC. Wybierz inną maszynę albo prześlij plik G-code do LinuxCNC.</span>'
+    : conn ? "USB · /dev/ttyUSB0 · 115200"+" · FluidNC 3.9.4" : "Kabel USB. Port i prędkość zapamiętuje ta maszyna.";
+
+  // pozycja / reszta paneli
+  const b=$("badge"); b.textContent=st.badge[0]; b.style.background=st.badge[1]+"33"; b.style.color=st.badge[1]; b.style.border="1px solid "+st.badge[1];
+  const pos = {idle:["12.500","40.000","5.000"],run:["42.480","51.890","-3.000"],hold:["42.480","51.890","-3.000"],tool:["0.000","0.000","35.000"],alarm:["42.480","51.890","-3.000"],bg:["42.480","51.890","-3.000"]}[state]||["—","—","—"];
+  ["vx","vy","vz"].forEach((id,i)=>{$(id).textContent=pos[i]; $(id).style.color = state==="alarm"?"#ef7b76":conn?"#e8f0ff":"#555";});
+  document.querySelectorAll(".dro .mc").forEach(m=>m.style.display=conn?"":"none");
+  $("sx").textContent=pos[0]; $("sy").textContent=pos[1];
+  $("fr").textContent = state==="run"?"1200":"0";
+  $("ss").textContent = (state==="run"||state==="hold")?"18000":"0";
+  $("ledProbe").classList.toggle("lit",false);
+
+  const busy = state==="run"||state==="hold"||state==="tool";
+  // podczas pracy: ruch ręczny, zerowanie i polecenia maszyny są zablokowane
+  document.querySelectorAll("#posCard button,#jogCard button,#spCard button,.col:first-child .card:last-child button").forEach(x=>{
+    x.disabled = !conn || busy || (state==="alarm" && x.id!=="btnUnlock");
+  });
+  if(state==="hold") document.querySelectorAll("#spCard button").forEach(x=>x.disabled=false);
+  if(state==="alarm") $("btnUnlock").disabled=false;
+  $("btnUnlock").className = "b grow "+(state==="alarm"?"red":"");
+
+  // widok / program
+  $("svg").classList.toggle("hidden",lcnc); $("ovl").classList.toggle("hidden",lcnc);
+  $("emptyView").classList.toggle("hidden",!lcnc);
+  $("emptyView").innerHTML = '<div style="font-size:15px">Sterowanie niedostępne dla maszyn z LinuxCNC</div><div class="small">Wyeksportuj G-code (Plik › Eksportuj G-code…) i uruchom go w LinuxCNC.</div>';
+  $("progPanel").classList.toggle("hidden",lcnc);
+  $("toolMark").style.display = conn?"":"none";
+  const tp = {run:"translate(441,284)",hold:"translate(441,284)",alarm:"translate(441,284)",tool:"translate(212,400)"}[state]||"translate(362,260)";
+  $("toolMark").setAttribute("transform",tp);
+  document.querySelectorAll("#pocket rect").forEach((r,i)=>r.setAttribute("stroke",(st.prog>20 && i<2)?"#46be6e":"#5c6470"));
+  $("barFill").style.width=(st.prog||0)+"%";
+  $("barFill").style.background = state==="alarm"?"#e0524d":state==="hold"||state==="tool"?"#e0a63d":"#46be6e";
+  const el={run:"5:41",hold:"5:41",alarm:"5:41",tool:"1:48"}[state]||"0:00";
+  $("progTxt").textContent = `linia ${(st.line||0).toLocaleString("pl")} / 4 812 · ${el} / ok. 14:53` + (busy?" · operacja 2/3: Kieszeń":"");
+  $("gline").innerHTML=gline(state);
+  $("bStart").disabled = !conn || state==="run" || state==="alarm";
+  $("bStart").textContent = (state==="hold")?"▶ Wznów":"▶ Start";
+  $("bHold").disabled = state!=="run";
+  $("bStop").disabled = !conn || state==="idle";
+  $("checkInfo").innerHTML = !conn ? '<span class="small">Połącz maszynę, aby uruchomić program</span>'
+    : state==="alarm" ? '<span style="color:#ef7b76">✕ Alarm: krańcówka — odblokuj, zbazuj i sprawdź zero</span>'
+    : '✓ w polu roboczym · zero ustawione';
+
+  $("tcBox").classList.toggle("hidden",state!=="tool");
+  const running = ["run","hold","tool","alarm"].includes(state);
+  $("srcChips").innerHTML = running
+    ? '<span class="chip on">▶ test.millwise · kopia z 20:41</span><span class="chip">Następny: obudowa.millwise</span>'
+    : '<span class="chip on">Z bieżącego projektu</span><span class="chip">Plik G-code…</span>';
+  $("srcInfo").textContent = running ? "zmiany w projekcie nie dotyczą kopii" : "test.millwise · 3 operacje · 2 narzędzia (T6, T1) · 4 812 linii · ok. 14:53";
+  $("cons").innerHTML=(CONS[state]||[]).map(([c,t])=>`<div class="${c}">${t.replace(/</g,"&lt;")}</div>`).join("");
+  $("stLine").textContent = lcnc?"Aktywna maszyna: Router 1325 (LinuxCNC) — sterowanie niedostępne":conn?"Sterowanie: Frezarka 6040 · "+"/dev/ttyUSB0"+" · FluidNC 3.9.4":"Sterowanie: rozłączona";
+  $("mbRight").innerHTML = conn?`<span style="color:${st.dot}">●</span> Frezarka 6040 — ${st.badge[0].toLowerCase()}`:"";
+}
+
+document.querySelectorAll(".mock button[data-s]").forEach(b=>b.onclick=()=>{
+  state=b.dataset.s;
+  if(state==="off") moduleOn=false; else if(state!=="settings") moduleOn=true;
+  render();
+});
+$("swCnc").onclick=()=>{moduleOn=!moduleOn; render();};
+["setClose","setCancel","setOk"].forEach(id=>$(id).onclick=()=>{state=moduleOn?"disc":"off"; render();});
+$("btnConn").onclick=()=>{state = STATES[state].conn?"disc":"idle"; render();};
+let ptab="g";
+function setPtab(t){ptab=t;$("ptG").classList.toggle("on",t==="g");$("ptC").classList.toggle("on",t==="c");
+  $("gline").classList.toggle("hidden",t!=="g");$("cons").classList.toggle("hidden",t!=="c");$("consIn").classList.toggle("hidden",t!=="c");}
+$("ptG").onclick=()=>setPtab("g"); $("ptC").onclick=()=>setPtab("c");
+document.querySelectorAll(".seg").forEach(g=>g.querySelectorAll(".chip").forEach(c=>{ if(!c.id) c.onclick=()=>{g.querySelectorAll(".chip").forEach(x=>x.classList.remove("on"));c.classList.add("on");};}));
+
+$("bStart").onclick=()=>{state="run";render();}; $("bHold").onclick=()=>{state="hold";render();}; $("bStop").onclick=()=>{state="idle";render();};
+$("btnUnlock").onclick=()=>{if(state==="alarm"){state="idle";render();}};
+$("menuBtn").onclick=$("mMaszyny").onclick=()=>{
+  const d=$("ddMaszyny"); const show=d.style.display!=="block";
+  if(show && !STATES[state]?.conn){state="idle";render();}
+  d.style.display=show?"block":"none"; $("mMaszyny").classList.toggle("open",show);
+};
+document.addEventListener("click",e=>{ if(!e.target.closest("#ddMaszyny,#mMaszyny,#menuBtn")){$("ddMaszyny").style.display="none";$("mMaszyny").classList.remove("open");}});
+if(location.hash==="#console"){setPtab("c");location.hash="";}
+if(location.hash && !location.hash.startsWith("#d-")){state=location.hash.slice(1); if(state==="off") moduleOn=false; }
+render();
+
+/* ================= okna po przyciskach ================= */
+const pmrow=(lbl,val,unit,note="")=>`<div class="prm"><span>${lbl}</span><button class="b pm">−</button><div class="field num" style="justify-content:center">${val}</div><button class="b pm">+</button><span class="u">${unit}${note?"<br>"+note:""}</span></div>`;
+const seg=(opts,on)=>`<div class="seg" style="display:flex">${opts.map((o,i)=>`<span class="chip${i===on?" on":""}">${o}</span>`).join("")}</div>`;
+const probeSvg=`<svg width="230" height="250" viewBox="0 0 230 250">
+  <rect x="80" y="8" width="70" height="70" rx="6" fill="#3a3f47" stroke="#5c6470"/><text x="115" y="48" fill="#9aa0a8" font-size="11" text-anchor="middle">wrzeciono</text>
+  <rect x="104" y="78" width="22" height="20" fill="#7d858f"/><rect x="109" y="98" width="12" height="62" fill="#c7ccd2"/>
+  <path d="M109 150h12v10h-12z" fill="#aab2bb"/>
+  <path d="M121 120 C 170 120, 190 150, 182 190" stroke="#e05050" stroke-width="2.5" fill="none"/><circle cx="121" cy="120" r="5" fill="#e05050"/><text x="160" y="118" fill="#e07070" font-size="11">krokodylek</text>
+  <rect x="70" y="190" width="120" height="22" rx="3" fill="#c9a24a" stroke="#e0c070"/><text x="130" y="205" fill="#2a2010" font-size="11" text-anchor="middle" font-weight="700">płytka</text>
+  <rect x="10" y="212" width="210" height="30" fill="#2b2f35" stroke="#454b54"/><text x="115" y="232" fill="#8b9097" font-size="11" text-anchor="middle">materiał</text>
+  <path d="M200 190v22M195 190h10M195 212h10" stroke="#e0c070"/><text x="206" y="205" fill="#e0c070" font-size="11">20.0</text>
+  <path d="M115 166v18" stroke="#46be6e" stroke-width="2" marker-end="url(#ar)"/><defs><marker id="ar" markerWidth="8" markerHeight="8" refX="4" refY="4" orient="auto"><path d="M0 0L8 4L0 8z" fill="#46be6e"/></marker></defs>
+</svg>`;
+
+const DLG={
+ probe:(step=0)=>({
+  title:"⤓ Sonda Z — pomiar wysokości narzędzia",
+  body: step===0 ? `<div style="display:flex;gap:18px">${probeSvg}<div style="flex:1">
+     <ol class="steps"><li class="ok">Połóż płytkę na materiale, pod frezem.</li>
+       <li>Przypnij krokodylek do frezu.</li>
+       <li><div>Sprawdź: dotknij płytką frezu — lampka musi się zapalić.<div style="margin-top:8px"><span class="lamp" id="lamp" onclick="this.classList.toggle('on');this.lastChild.textContent=this.classList.contains('on')?'Sonda: zwarta ✓':'Sonda: otwarta'"><i></i><span>Sonda: otwarta</span></span> <span class="small">(dotknij lampki, żeby zasymulować)</span></div></div></li></ol>
+     </div></div>
+     ${pmrow("Grubość płytki","20.00","mm","z ustawień maszyny")}
+     ${pmrow("Maks. zjazd w dół","25","mm","dalej — przerwie z błędem")}
+     ${pmrow("Posuw szukania","100","mm/min","drugi, dokładny: 25")}
+     <div class="prm"><span>Po pomiarze</span><div style="grid-column:2/6">${seg(["Ustaw Z0 na materiale","Tylko zmierz (bez zmiany zera)"],0)}</div></div>`
+  : step===1 ? `<div style="text-align:center;padding:30px 0"><div style="font-size:18px;margin-bottom:14px">Szukam płytki… <span style="font-family:var(--mono)">Z −12.84</span></div>
+       <div class="bar" style="height:14px;max-width:420px;margin:0 auto"><i style="width:55%;background:#3d7fe0"></i></div>
+       <div class="small" style="margin-top:12px">G38.2 Z−25 F100 · potem cofnięcie 2 mm i drugi pomiar F25</div></div>`
+  : `<div class="okbox" style="font-size:16px">✓ Zmierzono. Z0 ustawione na powierzchni materiału (płytka 20.00 mm).</div>
+     <div style="display:grid;grid-template-columns:200px 1fr;gap:6px 12px;margin:14px 0;font-size:14px">
+       <span class="small">Dotyk płytki (maszyna)</span><b style="font-family:var(--mono)">Z −32.417</b>
+       <span class="small">Różnica dwóch pomiarów</span><b style="font-family:var(--mono)">0.004 mm</b>
+       <span class="small">Narzędzie teraz</span><b>5 mm nad płytką</b></div>
+     <div class="badbox" style="font-size:16px;font-weight:600">⚠ Zdejmij płytkę i krokodylek przed startem programu.</div>`,
+  foot: step===0 ? `<button class="b" onclick="closeDlg()">Anuluj</button><button class="b big blue" onclick="openDlg('probe',1)">⤓ Zmierz</button>`
+      : step===1 ? `<button class="b big red" onclick="openDlg('probe',0)">■ Przerwij</button><button class="b" style="opacity:.5" onclick="openDlg('probe',2)">(makieta: wynik →)</button>`
+      : `<button class="b" onclick="openDlg('probe',0)">Zmierz ponownie</button><button class="b big green" onclick="closeDlg()">Gotowe, płytka zdjęta</button>`,
+ }),
+ home:()=>({
+  title:"⌂ Bazowanie maszyny",
+  body:`<p style="margin-top:0">Maszyna pojedzie do wyłączników krańcowych: najpierw <b>Z w górę</b>, potem X i Y. Po bazowaniu pozycja jest pewna, a zapisane zero G54 znów pasuje.</p>
+    <ol class="steps"><li>Usuń z drogi płytkę sondy, zaciski i ręce.</li><li>Narzędzie nie może stać w materiale.</li></ol>
+    <div class="prm"><span>Osie</span><div style="grid-column:2/6">${seg(["Wszystkie","Tylko Z","Tylko X","Tylko Y"],0)}</div></div>
+    <div class="small">Pojedyncze osie: FluidNC zawsze, GRBL tylko gdy pozwala na to konfiguracja ($23 / kompilacja).</div>`,
+  foot:`<button class="b" onclick="closeDlg()">Anuluj</button><button class="b big blue" onclick="closeDlg()">⌂ Bazuj</button>`,
+ }),
+ unlock:()=>({
+  title:"Odblokuj maszynę po alarmie",
+  body:`<div class="badbox"><b>ALARM 1 — wyłącznik krańcowy.</b> Sterownik zatrzymał osie w trakcie programu (linia 1 834).</div>
+    <p>Po tym alarmie maszyna <b>nie wie, gdzie jest</b> — kroki mogły zostać zgubione. Najbezpieczniej zbazować ją od nowa.</p>
+    <p class="small">„Tylko odblokuj” ($X) zdejmuje blokadę bez bazowania — używaj, gdy chcesz ręcznie zjechać z krańcówki.</p>`,
+  foot:`<button class="b" onclick="closeDlg()">Anuluj</button><button class="b" onclick="closeDlg();state='idle';render()">Tylko odblokuj ($X)</button><button class="b big blue" onclick="openDlg('home')">⌂ Bazuj (zalecane)</button>`,
+ }),
+ goto:()=>({
+  title:"Idź do X0 Y0",
+  body:`<p style="margin-top:0">Ruch szybki do zera przedmiotu:</p>
+    <ol class="steps"><li>Z w górę do bezpiecznej wysokości (<b>Z +5.000</b> nad zerem)</li><li>X/Y do <b>X0 Y0</b> (G54)</li></ol>
+    <div class="prm"><span>Na koniec Z</span><div style="grid-column:2/6">${seg(["Zostaje na bezpiecznej","Zjedź do Z0"],0)}</div></div>`,
+  foot:`<button class="b" onclick="closeDlg()">Anuluj</button><button class="b big blue" onclick="closeDlg()">Jedź</button>`,
+ }),
+ tcpos:()=>({
+  title:"Pozycja zmiany narzędzia",
+  body:`<p style="margin-top:0">Z w górę, potem ruch do pozycji z ustawień maszyny <b>Frezarka 6040</b>:</p>
+    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0">
+      ${["X −300.0","Y −10.0","Z −5.0"].map(v=>`<div class="field" style="justify-content:center;font:600 17px var(--mono)">${v}</div>`).join("")}</div>
+    <div class="small">Współrzędne maszyny (G53). Zmienisz je w Maszyny › Maszyny… › Zmiana narzędzia.</div>
+    <div class="prm"><span>Wrzeciono</span><div style="grid-column:2/6">${seg(["Zatrzymaj (M5)","Zostaw"],0)}</div></div>`,
+  foot:`<button class="b" onclick="closeDlg()">Anuluj</button><button class="b big blue" onclick="closeDlg()">Jedź</button>`,
+ }),
+ start:()=>({
+  title:"▶ Start programu — sprawdź przed ruszeniem",
+  body:`<div style="font-size:15px;margin-bottom:10px"><b>test.millwise</b> · 3 operacje · 2 narzędzia · ok. 14:53</div>
+    <div class="chk on" onclick="this.classList.toggle('on')"><i>✓</i>Zero XYZ ustawione<span class="auto">automatycznie: Z sondą 2 min temu</span></div>
+    <div class="chk on" onclick="this.classList.toggle('on')"><i>✓</i>Program mieści się w polu roboczym<span class="auto">automatycznie</span></div>
+    <div class="chk" onclick="this.classList.toggle('on')"><i>✓</i>W uchwycie jest <b>T6 · wiertło Ø6</b></div>
+    <div class="chk" onclick="this.classList.toggle('on')"><i>✓</i>Materiał zamocowany, płytka sondy zdjęta</div>
+    <div class="chk" onclick="this.classList.toggle('on')"><i>✓</i>Odciąg i osłony włączone</div>
+    <div class="small" style="margin-top:8px">Pierwsze dwa punkty sprawdza program. Pozostałe zaznaczasz palcem. Tego okna nie będzie, gdy wyłączysz „Pytaj przed startem” w ustawieniach.</div>`,
+  foot:`<button class="b" onclick="closeDlg()">Anuluj</button><button class="b big green" onclick="closeDlg();state='run';render()">▶ Start</button>`,
+ }),
+ from:()=>({
+  title:"Zacznij od… — wznowienie w środku programu",
+  body:`<div class="prm" style="grid-template-columns:110px 1fr"><span>Od</span>${seg(["Operacji","Linii G-code"],0)}</div>
+    <div class="opl">
+      <div class="it"><span class="bar2" style="background:#46be6e"></span><div><b>1. Wiercenie</b><div class="small">T6 Ø6 · 4 krzywe · linie 1–568</div></div><span class="tm">0:41</span></div>
+      <div class="it on"><span class="bar2" style="background:#c855d8"></span><div><b>2. Kieszeń</b><div class="small">T1 Ø6 · 3 krzywe · linie 569–3 120</div></div><span class="tm">2:16</span></div>
+      <div class="it"><span class="bar2" style="background:#3d7fe0"></span><div><b>3. Profil</b><div class="small">T2 Ø3 · 1 krzywa · linie 3 121–4 812</div></div><span class="tm">11:57</span></div>
+    </div>
+    <p style="margin-bottom:4px">Przed pierwszą linią program sam:</p>
+    <ol class="steps" style="font-size:13px"><li>poprosi o <b>T1</b> (jeśli w uchwycie jest inne narzędzie),</li><li>włączy wrzeciono <b>18000 obr/min</b> i odczeka 3 s,</li><li>podjedzie na bezpiecznym Z nad punkt startu, potem zjedzie posuwem.</li></ol>`,
+  foot:`<button class="b" onclick="closeDlg()">Anuluj</button><button class="b big green" onclick="closeDlg();state='run';render()">▶ Start od „Kieszeń”</button>`,
+ }),
+ outline:()=>({
+  title:"⬚ Objedź obrys programu",
+  body:`<div style="display:flex;gap:18px;align-items:center">
+    <svg width="230" height="160" viewBox="0 0 230 160"><rect x="20" y="20" width="190" height="120" fill="#2b2f35" stroke="#454b54"/>
+      <rect x="34" y="32" width="160" height="96" fill="none" stroke="#e0a63d" stroke-width="2" stroke-dasharray="6 4"/>
+      <circle cx="34" cy="128" r="5" fill="#ff5a5a"/><text x="40" y="150" fill="#9aa0a8" font-size="11">start: X0 Y0</text></svg>
+    <div>Narzędzie przejedzie po prostokącie, który obejmuje cały program. Sprawdzisz, czy wszystko trafi w materiał i nie zahaczy o zaciski.
+     <div style="font:14px var(--mono);margin-top:10px;color:#cfd6e0">X −3.0 … 173.0<br>Y −3.0 … 113.0</div></div></div>
+    ${pmrow("Wysokość przejazdu","5.0","mm","nad Z0")}
+    ${pmrow("Posuw","1500","mm/min")}`,
+  foot:`<button class="b" onclick="closeDlg()">Anuluj</button><button class="b big blue" onclick="closeDlg()">⬚ Jedź po obrysie</button>`,
+ }),
+ check:()=>({
+  title:"Sprawdź program w sterowniku ($C)",
+  body:`<p style="margin-top:0">Sterownik przeczyta cały program <b>bez ruchu osi</b> i zgłosi polecenia, których nie zna albo nie przyjmie (np. łuk z błędnym promieniem).</p>
+    <div class="okbox">✓ Sprawdzono 4 812 linii w 0:38 — bez błędów.</div>
+    <div class="small" style="margin-top:10px">W trakcie sprawdzania ruch ręczny i start są zablokowane. FluidNC: tryb sprawdzania działa tak samo jak w GRBL.</div>`,
+  foot:`<button class="b big" onclick="closeDlg()">Zamknij</button>`,
+ }),
+ stop:()=>({
+  title:"■ Stop",
+  body:`<div style="font-size:16px">Maszyna została zatrzymana <b>natychmiast</b> (reset sterownika) na linii 1 834, w operacji „Kieszeń”.</div>
+    <p>Stop działa od razu, bez pytania — to okno pojawia się dopiero potem. Wrzeciono zostało wyłączone.</p>
+    <div class="badbox">Pozycja jest zachowana, ale jeśli maszyna stanęła gwałtownie przy dużym posuwie, mogła zgubić kroki — w razie wątpliwości zbazuj ją.</div>`,
+  foot:`<button class="b" onclick="openDlg('home')">⌂ Bazuj</button><button class="b" onclick="openDlg('from')">Zacznij od…</button><button class="b big" onclick="closeDlg();state='idle';render()">OK</button>`,
+ }),
+ disconnect:()=>({
+  title:"Zamknąć okno Millwise? Maszyna pracuje",
+  body:`<div class="okbox" style="font-size:16px">Maszyną steruje osobny proces — program (operacja 2/3, 38%) będzie wykonywany dalej, także po zamknięciu okna.</div>
+    <p>Po ponownym otwarciu Millwise sam połączy się z tym procesem i pokaże postęp. Rozłączyć maszynę i zmienić ją można dopiero po zakończeniu albo zatrzymaniu programu.</p>
+    <div class="badbox">Nie zostawiaj pracującej maszyny bez nadzoru.</div>`,
+  foot:`<button class="b big" onclick="closeDlg()">Wróć</button><button class="b" onclick="closeDlg()">Zamknij okno — maszyna pracuje dalej</button><button class="b red" onclick="closeDlg();state='disc';render()">■ Zatrzymaj i zamknij</button>`,
+ }),
+ ports:()=>({
+  title:"Port USB maszyny",
+  body:`<div class="opl">
+      <div class="it on"><span class="bar2" style="background:#46be6e"></span><div><b>/dev/ttyUSB0</b><div class="small">CP2102 USB-UART (Silicon Labs)</div></div><span class="tm" style="color:#46be6e">odpowiada: FluidNC 3.9.4</span></div>
+      <div class="it"><span class="bar2" style="background:#3d7fe0"></span><div><b>/dev/ttyACM0</b><div class="small">Arduino Uno</div></div><span class="tm">odpowiada: Grbl 1.1h</span></div>
+      <div class="it" style="opacity:.55"><span class="bar2" style="background:#555"></span><div><b>/dev/ttyS0</b><div class="small">port szeregowy płyty głównej</div></div><span class="tm">brak odpowiedzi</span></div>
+    </div>
+    <p class="small" style="margin-top:12px">Po naciśnięciu ⟳ Millwise pyta każdy port o wersję sterownika, więc od razu widać, gdzie jest maszyna. Zapamiętuje stałą nazwę z /dev/serial/by-id/, dzięki czemu port nie „ucieka” po przełożeniu kabla do innego gniazda.</p>`,
+  foot:`<button class="b" onclick="openDlg('ports')">⟳ Szukaj ponownie</button><span class="grow"></span><button class="b" onclick="closeDlg()">Anuluj</button><button class="b big blue" onclick="closeDlg()">Wybierz</button>`,
+ }),
+ perm:()=>({
+  title:"Brak dostępu do portu /dev/ttyUSB0",
+  body:`<div class="badbox" style="font-size:15px">Linux nie pozwala temu użytkownikowi otwierać portów szeregowych.</div>
+    <p>Dodaj się do grupy <b>dialout</b>, a potem wyloguj i zaloguj ponownie:</p>
+    <div class="code"><span>sudo usermod -aG dialout $USER</span><button class="b">Kopiuj</button></div>
+    <p class="small" style="margin-top:12px">Port znika zaraz po podłączeniu płytki z CH340 (Ubuntu)? Zabiera go usługa dla monitorów brajlowskich — pomaga <span style="font-family:var(--mono)">sudo apt remove brltty</span>.</p>`,
+  foot:`<button class="b" onclick="closeDlg()">Zamknij</button><button class="b big blue" onclick="closeDlg()">Spróbuj ponownie</button>`,
+ }),
+};
+
+function openDlg(name,arg){
+  const d=DLG[name](arg);
+  $("dlg").innerHTML=`<div class="dh">${d.title}<span class="x" onclick="closeDlg()">✕</span></div><div class="db">${d.body}</div><div class="df">${d.foot}</div>`;
+  $("dlg").querySelectorAll(".seg").forEach(g=>g.querySelectorAll(".chip").forEach(c=>c.onclick=()=>{g.querySelectorAll(".chip").forEach(x=>x.classList.remove("on"));c.classList.add("on");}));
+  $("dlgbg").classList.remove("hidden");
+}
+function closeDlg(){ $("dlgbg").classList.add("hidden"); }
+let toastT;
+function showZero(what){
+  $("toast").innerHTML=`<span>✓ Zero <b>${what}</b> ustawione (G54) · było X 12.500 Y 40.000</span><button class="b">↶ Cofnij</button>`;
+  $("toast").classList.remove("hidden"); clearTimeout(toastT); toastT=setTimeout(()=>$("toast").classList.add("hidden"),6000);
+}
+// pasek makiety
+document.querySelectorAll(".mock2 button").forEach(b=>b.onclick=()=>{
+  const d=b.dataset.d;
+  if(d==="zero"){ if(!STATES[state]?.conn){state="idle";render();} showZero("XY"); return; }
+  if(d==="unlock"){state="alarm";render();}
+  if(d==="ports"||d==="perm"){state="disc";render();}
+  else if(d==="stop"||d==="disconnect"){state=d==="stop"?"hold":"run";render();}
+  else if(["probe","home","goto","tcpos","start","from","outline","check"].includes(d) && !STATES[state]?.conn){state="idle";render();}
+  openDlg(d);
+});
+// przyciski w oknie programu
+const BTN={"⤓ Sonda Z":"probe","⌂ Bazowanie":"home","Pozycja zmiany narz.":"tcpos","Idź do X0 Y0":"goto","Zacznij od…":"from","⬚ Objedź obrys":"outline","Sprawdź program":"check"};
+document.querySelectorAll("#ctl button, #tcBox button").forEach(b=>{
+  const t=b.textContent.trim();
+  if(BTN[t]) b.onclick=()=>openDlg(BTN[t]);
+  if(["X0","Y0","Z0","Zero XY","Zero XYZ"].includes(t)) b.onclick=()=>showZero(t.replace("Zero ","").replace("0",""));
+});
+$("portField").onclick=()=>openDlg("ports"); $("portScan").onclick=()=>openDlg("ports");
+$("btnUnlock").onclick=()=>{ if(state==="alarm") openDlg("unlock"); };
+$("bStart").onclick=()=>{ if(state==="hold"){state="run";render();} else openDlg("start"); };
+$("bStop").onclick=()=>openDlg("stop");
+$("btnConn").addEventListener("click",()=>{});
+if(location.hash.startsWith("#d-")){const d=location.hash.slice(3); state=d==="unlock"?"alarm":(d==="ports"||d==="perm")?"disc":"idle"; render(); d==="zero"?showZero("XY"):(d==="probe2"?openDlg("probe",2):openDlg(d));}
+</script>
+</body>
+</html>
