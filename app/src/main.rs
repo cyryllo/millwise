@@ -80,6 +80,15 @@ fn main() -> eframe::Result<()> {
                 println!("Millwise {}", env!("CARGO_PKG_VERSION"));
                 return Ok(());
             }
+            // proces sterujący maszyną (uruchamia go okno; ścieżka gniazda opcjonalnie)
+            "--sender" => {
+                let path = std::env::args().nth(2).map(std::path::PathBuf::from).unwrap_or_else(cam_cnc::server::socket_path);
+                if let Err(e) = cam_cnc::server::run(&path, cam_cnc::server::ServerOptions::default()) {
+                    eprintln!("Millwise: proces sterujący nie wystartował: {e}");
+                    std::process::exit(1);
+                }
+                return Ok(());
+            }
             "--help" | "-h" => {
                 println!(
                     "Millwise {} — CAM dla frezarek CNC\n\nUżycie: millwise [opcje] [plik.dxf | projekt.millwise] [kolejne pliki…]\n  (pierwszy plik jest otwierany, kolejne dochodzą do projektu)\n  --gl        grafika przez OpenGL (np. gdy okno się nie otwiera)\n  --vulkan    grafika przez Vulkan\n  --version   wersja programu\n  --help      ta pomoc",

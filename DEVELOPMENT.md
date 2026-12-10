@@ -46,11 +46,36 @@ not build exactly.
 | `crates/cam-ops` | tools, operations (profile, pocket, drilling, engraving) → toolpaths |
 | `crates/cam-post` | G-code for GRBL/FluidNC and LinuxCNC, machine profiles |
 | `crates/cam-sim` | material removal simulation: solid engine (manifold-rust: tool sweeps as convex hulls, Boolean difference) and the fast height map engine; rapid-move collision checks |
+| `crates/cam-cnc` | machine control for GRBL/FluidNC over USB: controller protocol, character-counting streaming, the separate control process (`millwise --sender`) and its client, USB port list, a simulated controller (`sim:grbl`, `sim:fluidnc`) |
 | `app` | the window (egui + wgpu): toolbar, 2D and 3D views, operations, tool library, machines, projects |
 | `assets` | icon (SVG, PNG, ICO) and logo |
 | `packaging/linux` | AppImage build (Dockerfile, scripts), `.desktop` file, AppStream metadata, local install script |
 
 Millwise targets Linux only for now; Windows is not built or tested.
+
+## Machine control (work in progress)
+
+The machine is driven by a separate process, the same binary started as
+`millwise --sender [socket]`. The window starts it when needed and talks to it
+over a Unix socket (`$XDG_RUNTIME_DIR/millwise-sender.sock`, one JSON message
+per line, see `crates/cam-cnc/src/proto.rs`). The process holds the serial port
+(opened exclusively), so a job keeps running while the window edits another
+project or is closed; a reopened window attaches to it again. It exits by
+itself 20 s after the last window has gone, unless a job is running. In an
+AppImage it is started from the AppImage file (`$APPIMAGE`), not from the
+temporary mount. Its log goes next to the socket (`millwise-sender.log`).
+
+Only USB cable connections are supported, FluidNC included (no Wi-Fi/telnet).
+Manual tool changes (`M0`, or `M6` on a machine without an automatic tool
+changer) are not sent to the controller: the process waits until the machine
+stands still and reports a pause, so the user can jog and probe while changing
+the tool. "Stop" first holds the feed (the machine brakes and keeps its
+position), then resets the controller, so there is no alarm.
+
+Testing without a machine: the address `sim:grbl` or `sim:fluidnc` (optionally
+`?speed=20` to run faster) opens a simulated controller. The tests in
+`crates/cam-cnc/tests` run whole jobs on it; `cargo run -p cam-cnc --example
+sender_demo` starts a real control process and attaches to it again.
 
 User data: `~/.config/millwise/` (`tools.json`, `machines.json`, and
 `use-opengl` when the default graphics did not open the window and Millwise

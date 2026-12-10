@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/cam-i18n", "crates/cam-geom", "crates/cam-io", "crates/cam-ops", "crates/cam-post", "crates/cam-sim", "app"]
+members = ["crates/cam-i18n", "crates/cam-geom", "crates/cam-io", "crates/cam-ops", "crates/cam-post", "crates/cam-sim", "crates/cam-cnc", "app"]
 
 [workspace.package]
 version = "0.9.1"
@@ -14,6 +14,7 @@ cam-io = { path = "crates/cam-io" }
 cam-ops = { path = "crates/cam-ops" }
 cam-post = { path = "crates/cam-post" }
 cam-sim = { path = "crates/cam-sim" }
+cam-cnc = { path = "crates/cam-cnc" }
 cavalier_contours = "0.9"
 dxf = "0.6"
 stl_io = "0.11"
