@@ -70,6 +70,10 @@ pub struct SimController {
     check: bool,
     ov: [u32; 3],
     last: Instant,
+    /// Czy sterownik wita się po starcie i resecie (`quiet=1` — nie).
+    banner: bool,
+    /// Start płytki trwa do tej chwili (`boot=ms`): do tego czasu cisza i nic nie przyjmuje.
+    boot_until: Option<Instant>,
 }
 
 fn fmt3(v: [f64; 3]) -> String {
@@ -103,6 +107,8 @@ impl SimController {
             check: false,
             ov: [100, 100, 100],
             last: Instant::now(),
+            banner: true,
+            boot_until: None,
         };
         s.welcome();
         s
@@ -124,10 +130,18 @@ impl SimController {
             .and_then(|v| v.parse().ok())
             .unwrap_or(1.0);
         let mut s = SimController::new(fluidnc, speed);
-        if query.split('&').any(|kv| kv == "unlocked=1") {
+        let opt = |k: &str| query.split('&').find_map(|kv| kv.strip_prefix(k).and_then(|v| v.strip_prefix('=')));
+        if opt("unlocked") == Some("1") {
             s.alarm = false;
-            s.out.clear();
-            s.welcome();
+        }
+        if opt("quiet") == Some("1") {
+            s.banner = false;
+        }
+        s.out.clear();
+        match opt("boot").and_then(|v| v.parse::<u64>().ok()) {
+            // płytka startuje (np. ESP32 z Wi-Fi): powitanie dopiero po tym czasie
+            Some(ms) => s.boot_until = Some(Instant::now() + Duration::from_millis(ms)),
+            None => s.welcome(),
         }
         Some(s)
     }
@@ -137,7 +151,24 @@ impl SimController {
         self.out.extend(b"\r\n");
     }
 
+    /// Płytka jeszcze startuje (cisza); po starcie wita się.
+    fn booting(&mut self) -> bool {
+        match self.boot_until {
+            Some(t) if Instant::now() < t => true,
+            Some(_) => {
+                self.boot_until = None;
+                self.last = Instant::now();
+                self.welcome();
+                false
+            }
+            None => false,
+        }
+    }
+
     fn welcome(&mut self) {
+        if !self.banner {
+            return;
+        }
         if self.fluidnc {
             self.say("Grbl 3.9.4 [FluidNC v3.9.4 '$' for help]");
         } else {
@@ -592,6 +623,9 @@ impl SimController {
 
 impl Link for SimController {
     fn write_bytes(&mut self, data: &[u8]) -> io::Result<()> {
+        if self.booting() {
+            return Ok(()); // w trakcie startu płytka nic nie przyjmuje
+        }
         self.tick();
         for &b in data {
             if self.realtime(b) {
@@ -629,6 +663,10 @@ impl Link for SimController {
     fn read_bytes(&mut self, buf: &mut [u8], timeout: Duration) -> io::Result<usize> {
         let deadline = Instant::now() + timeout;
         loop {
+            if self.booting() {
+                std::thread::sleep(timeout.min(Duration::from_millis(5)));
+                return Ok(0);
+            }
             self.tick();
             if !self.out.is_empty() {
                 let n = buf.len().min(self.out.len());

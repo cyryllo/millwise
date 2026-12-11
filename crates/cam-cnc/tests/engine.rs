@@ -335,3 +335,30 @@ fn start_is_refused_in_alarm() {
     assert!(log.iter().any(|ev| matches!(ev, Event::Refused { reason: Refusal::NotIdle })));
     assert_eq!(job_state(&e), Some(JobState::Ready));
 }
+
+#[test]
+fn connects_to_a_board_that_boots_for_several_seconds() {
+    // płytka z ESP32 (FluidNC): po otwarciu portu restart, konfiguracja, Wi-Fi — powitanie po ~6 s
+    let mut e = Engine::new();
+    e.poll_interval = Duration::from_millis(20);
+    let mut log = Vec::new();
+    e.handle(Request::Connect { port: "sim:fluidnc?boot=6000&unlocked=1".into(), baud: 115200, auto_tool_change: false });
+    assert!(run_until(&mut e, &mut log, 14.0, |e, _| e.is_connected()), "{:?}", e.conn());
+    assert!(matches!(e.conn(), ConnState::Connected { firmware, .. } if firmware.fluidnc));
+}
+
+#[test]
+fn connects_to_a_controller_that_does_not_greet() {
+    // sterownik już pracował (bez restartu przy otwarciu) i nie wita się po resecie:
+    // wystarczy odpowiedź na pytanie o stan, a rodzaj sterownika daje $I
+    let mut e = Engine::new();
+    e.poll_interval = Duration::from_millis(20);
+    let mut log = Vec::new();
+    e.handle(Request::Connect { port: "sim:fluidnc?quiet=1&unlocked=1".into(), baud: 115200, auto_tool_change: false });
+    assert!(run_until(&mut e, &mut log, 5.0, |e, _| e.is_connected()), "{:?}", e.conn());
+    assert!(
+        run_until(&mut e, &mut log, 3.0, |e, _| matches!(e.conn(), ConnState::Connected { firmware, .. } if firmware.fluidnc && !firmware.version.is_empty())),
+        "{:?}",
+        e.conn()
+    );
+}

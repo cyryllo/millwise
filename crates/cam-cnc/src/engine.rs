@@ -10,9 +10,13 @@ use crate::stream::{Origin, Streamer};
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
-/// Ile czekać na powitanie sterownika, zanim wyślemy reset, i kiedy się poddać.
-const WELCOME_WAIT: Duration = Duration::from_millis(2500);
-const CONNECT_GIVE_UP: Duration = Duration::from_millis(5000);
+/// Łączenie: po tylu sekundach ciszy wysyłamy reset (płytka, która nie
+/// restartuje się po otwarciu portu, przywita się po nim); płytki z ESP32
+/// (FluidNC) po resecie startują kilka sekund (konfiguracja, Wi-Fi), więc
+/// czekamy długo; w trakcie co sekundę pytamy o stan.
+const WELCOME_WAIT: Duration = Duration::from_millis(3000);
+const CONNECT_GIVE_UP: Duration = Duration::from_millis(15000);
+const CONNECT_POLL: Duration = Duration::from_millis(1000);
 /// Najdłuższe hamowanie przed resetem przy „Stop”.
 const STOP_BRAKE: Duration = Duration::from_secs(3);
 const CONSOLE_KEEP: usize = 500;
@@ -43,6 +47,11 @@ struct Connecting {
     baud: u32,
     started: Instant,
     reset_sent: bool,
+    last_poll: Instant,
+    /// Coś już przyszło z portu (płytka żyje, może jeszcze startować).
+    heard: bool,
+    /// Płytka ESP32 w trybie programowania została już zrestartowana.
+    esp_reset: bool,
 }
 
 struct Job {
@@ -440,7 +449,8 @@ impl Engine {
                 self.status = Status::default();
                 self.last_wco = None;
                 self.conn = ConnState::Connecting { port: port.clone() };
-                self.connecting = Some(Connecting { port, baud, started: Instant::now(), reset_sent: false });
+                let now = Instant::now();
+                self.connecting = Some(Connecting { port, baud, started: now, reset_sent: false, last_poll: now, heard: false, esp_reset: false });
             }
             Err(error) => self.conn = ConnState::Failed { port, error },
         }
@@ -558,7 +568,31 @@ impl Engine {
         }
     }
 
+    /// Połączenie uznane: sterownik odpowiedział (powitaniem albo raportem stanu).
+    fn connected(&mut self, firmware: Firmware) {
+        let Some(c) = self.connecting.take() else { return };
+        let ask_version = firmware.version.is_empty();
+        self.conn = ConnState::Connected { port: c.port, baud: c.baud, firmware };
+        self.emit_conn();
+        self.write(&[rt::STATUS]);
+        self.last_poll = Instant::now();
+        if ask_version {
+            self.manual.push_back("$I".into()); // wersja i rodzaj sterownika
+        }
+    }
+
     fn handle_line(&mut self, line: &str) {
+        if let Some(c) = &mut self.connecting {
+            c.heard = true;
+            // ESP32 wystartował w trybie programowania (sygnały DTR/RTS przy otwarciu portu)
+            if line.contains("waiting for download") && !c.esp_reset {
+                c.esp_reset = true;
+                c.started = Instant::now();
+                if let Some(l) = self.link.as_mut() {
+                    l.reset_esp32();
+                }
+            }
+        }
         match grbl::parse_line(line) {
             Response::Ok => {
                 self.idle_reports = 0;
@@ -618,6 +652,8 @@ impl Engine {
                 }
             }
             Response::Status(mut s) => {
+                // sterownik odpowiada, choć się nie przywitał (np. już pracował przed otwarciem portu)
+                self.connected(Firmware::default());
                 s.complete(self.last_wco);
                 if s.wco.is_some() {
                     self.last_wco = s.wco;
@@ -635,11 +671,8 @@ impl Engine {
             Response::Welcome { version, fluidnc } => {
                 self.log(LineKind::Received, line.trim());
                 let firmware = Firmware { fluidnc, version };
-                if let Some(c) = self.connecting.take() {
-                    self.conn = ConnState::Connected { port: c.port, baud: c.baud, firmware };
-                    self.emit_conn();
-                    self.write(&[rt::STATUS]);
-                    self.last_poll = Instant::now();
+                if self.connecting.is_some() {
+                    self.connected(firmware);
                 } else {
                     // reset sterownika: bufory puste
                     self.forget_motion();
@@ -658,7 +691,21 @@ impl Engine {
                 self.out.push(Event::Probe { pos, ok });
                 self.probe_step(pos, ok);
             }
-            Response::Msg(_) | Response::Feedback(_) | Response::Setting(_) | Response::Other(_) => {
+            Response::Feedback(f) => {
+                self.log(LineKind::Received, line.trim());
+                // [VER:3.7.8 FluidNC v3.7.8:] / [VER:1.1h.20190825:] — rodzaj i wersja sterownika
+                if let Some(v) = f.strip_prefix("VER:") {
+                    let version = v.split([' ', ':']).next().unwrap_or("").to_string();
+                    if let ConnState::Connected { firmware, .. } = &mut self.conn {
+                        firmware.fluidnc |= v.contains("FluidNC");
+                        if firmware.version.is_empty() {
+                            firmware.version = version;
+                        }
+                        self.emit_conn();
+                    }
+                }
+            }
+            Response::Msg(_) | Response::Setting(_) | Response::Other(_) => {
                 self.log(LineKind::Received, line.trim());
             }
         }
@@ -826,10 +873,19 @@ impl Engine {
                 self.emit_conn();
                 return;
             }
-            if t > WELCOME_WAIT && !c.reset_sent {
-                // FluidNC i część płytek nie restartują się po otwarciu portu
+            let poll = c.last_poll.elapsed() >= CONNECT_POLL;
+            if poll {
+                c.last_poll = Instant::now();
+            }
+            let reset = t > WELCOME_WAIT && !c.reset_sent && !c.heard;
+            if reset {
+                // cisza: płytka nie zrestartowała się po otwarciu portu — reset sterownika
                 c.reset_sent = true;
+            }
+            if reset {
                 self.write(&[rt::SOFT_RESET]);
+            } else if poll {
+                self.write(&[rt::STATUS]);
             }
             return;
         }

@@ -188,7 +188,7 @@ fn conn_error_text(e: &ConnError) -> String {
         ConnError::NotFound => tr!("Nie ma takiego portu — sprawdź kabel USB i czy sterownik ma zasilanie.").into(),
         ConnError::Busy => tr!("Port jest zajęty przez inny program.").into(),
         ConnError::NoResponse => {
-            tr!("Sterownik nie odpowiada — sprawdź prędkość portu i czy maszyna jest włączona.").into()
+            tr!("Sterownik nie odpowiada — sprawdź prędkość portu i czy maszyna jest włączona. To, co przyszło z portu, widać w zakładce Konsola.").into()
         }
         ConnError::Io(s) => tr!("Błąd portu: {}", s),
     }
@@ -369,6 +369,9 @@ impl ControlTab {
             }
         }
         if matches!(self.snap.conn, ConnState::Failed { .. } | ConnState::Lost { .. }) {
+            if self.seen_failure.as_ref() != Some(&self.snap.conn) {
+                self.panel_tab = 1; // konsola: co przyszło z portu
+            }
             self.seen_failure = Some(self.snap.conn.clone());
         }
         self.job_transitions();
@@ -572,6 +575,14 @@ impl ControlTab {
                     .clicked()
                 {
                     self.send(ctx, Request::Disconnect);
+                }
+                if let ConnState::Connecting { .. } = &conn {
+                    ui.horizontal(|ui| {
+                        ui.spinner();
+                        ui.label(RichText::new(tr!("Czekam na odpowiedź sterownika…")).color(BLUE));
+                    });
+                    ui.label(RichText::new(tr!("Płytki z ESP32 (FluidNC) po otwarciu portu startują kilka sekund.")).small().color(ui_kit::LABEL));
+                    ui.ctx().request_repaint_after(Duration::from_millis(250));
                 }
                 if let ConnState::Connected { port, baud, firmware } = &conn {
                     let fw = if firmware.fluidnc { format!("FluidNC {}", firmware.version) } else { format!("GRBL {}", firmware.version) };

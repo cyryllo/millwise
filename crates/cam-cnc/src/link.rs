@@ -8,6 +8,8 @@ pub trait Link: Send {
     fn write_bytes(&mut self, data: &[u8]) -> io::Result<()>;
     /// Czyta to, co przyszło, czekając najwyżej `timeout`. `Ok(0)` = nic nie przyszło.
     fn read_bytes(&mut self, buf: &mut [u8], timeout: Duration) -> io::Result<usize>;
+    /// Restart płytki ESP32 do zwykłej pracy (jak esptool: RTS = reset, DTR = GPIO0).
+    fn reset_esp32(&mut self) {}
 }
 
 pub struct SerialLink {
@@ -19,6 +21,13 @@ impl Link for SerialLink {
     fn write_bytes(&mut self, data: &[u8]) -> io::Result<()> {
         self.port.write_all(data)?;
         self.port.flush()
+    }
+
+    fn reset_esp32(&mut self) {
+        let _ = self.port.write_data_terminal_ready(false);
+        let _ = self.port.write_request_to_send(true);
+        std::thread::sleep(Duration::from_millis(100));
+        let _ = self.port.write_request_to_send(false);
     }
 
     fn read_bytes(&mut self, buf: &mut [u8], timeout: Duration) -> io::Result<usize> {
