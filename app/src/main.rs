@@ -90,9 +90,23 @@ fn main() -> eframe::Result<()> {
                 }
                 return Ok(());
             }
+            // diagnostyka połączenia z maszyną: raport do pliku w katalogu domowym
+            "--diagnose" => {
+                let port = std::env::args().nth(2);
+                let baud = std::env::args().nth(3).and_then(|b| b.parse().ok()).unwrap_or(115200);
+                println!("Millwise: diagnostyka połączenia (około minuty, maszyna się nie rusza)…");
+                match cam_cnc::diag::run_to_file(port.as_deref(), baud, &|step| println!("  {step}")) {
+                    Ok(p) => println!("Raport: {}", p.display()),
+                    Err(e) => {
+                        eprintln!("Nie można zapisać raportu: {e}");
+                        std::process::exit(1);
+                    }
+                }
+                return Ok(());
+            }
             "--help" | "-h" => {
                 println!(
-                    "Millwise {} — CAM dla frezarek CNC\n\nUżycie: millwise [opcje] [plik.dxf | projekt.millwise] [kolejne pliki…]\n  (pierwszy plik jest otwierany, kolejne dochodzą do projektu)\n  --gl        grafika przez OpenGL (np. gdy okno się nie otwiera)\n  --vulkan    grafika przez Vulkan\n  --version   wersja programu\n  --help      ta pomoc",
+                    "Millwise {} — CAM dla frezarek CNC\n\nUżycie: millwise [opcje] [plik.dxf | projekt.millwise] [kolejne pliki…]\n  (pierwszy plik jest otwierany, kolejne dochodzą do projektu)\n  --gl        grafika przez OpenGL (np. gdy okno się nie otwiera)\n  --vulkan    grafika przez Vulkan\n  --diagnose [port] [prędkość]  diagnostyka połączenia z maszyną (raport do pliku)\n  --version   wersja programu\n  --help      ta pomoc",
                     env!("CARGO_PKG_VERSION")
                 );
                 return Ok(());

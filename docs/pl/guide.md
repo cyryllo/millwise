@@ -494,6 +494,12 @@ Ta sama lista jest w **Pomoc → Skróty klawiszowe**.
 
 <h2 id="problemy">13. Gdy coś nie działa</h2>
 
+- **Maszyna się nie łączy** w zakładce Sterowanie: zamknij inne programy
+  używające maszyny, potem naciśnij **Diagnostyka połączenia…** (pod
+  przyciskiem Połącz) albo uruchom `millwise --diagnose`. Sprawdza system i
+  port, rozmawia z płytką kilkoma sposobami bez ruchu maszyny i zapisuje
+  raport do pliku `millwise-diagnostyka-….txt` w katalogu domowym — wyślij go
+  w zgłoszeniu.
 - **Okno się nie otwiera** albo jest czarne: uruchom z opcją `--gl`. Jeśli
   dalej nie działa, uruchom program z terminala i wyślij komunikaty w
   zgłoszeniu.

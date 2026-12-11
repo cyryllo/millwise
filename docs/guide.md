@@ -493,6 +493,12 @@ The same list is in **Help → Keyboard shortcuts**.
 
 <h2 id="problems">13. When something goes wrong</h2>
 
+- **The machine does not connect** in the Control tab: close other programs
+  that use the machine, then press **Connection diagnostics…** (under
+  Connect) or run `millwise --diagnose`. It checks the system and the port,
+  talks to the board in several ways without moving the machine, and saves a
+  report to `millwise-diagnostyka-….txt` in your home folder — send it in an
+  issue.
 - **The window does not open** or is black: start with `--gl`. If it still
   fails, start it from a terminal and send the messages in an issue.
 - **The simulation is slow**: check that **View → Material simulation on the

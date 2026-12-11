@@ -17,6 +17,9 @@ use std::time::{Duration, Instant};
 const WELCOME_WAIT: Duration = Duration::from_millis(3000);
 const CONNECT_GIVE_UP: Duration = Duration::from_millis(15000);
 const CONNECT_POLL: Duration = Duration::from_millis(1000);
+/// Dalej cisza po resecie sterownika: restart płytki ESP32 liniami RTS/DTR
+/// (jak esptool) — płytka mogła utknąć w trybie programowania albo w resecie.
+const ESP_RESET_WAIT: Duration = Duration::from_millis(6000);
 /// Najdłuższe hamowanie przed resetem przy „Stop”.
 const STOP_BRAKE: Duration = Duration::from_secs(3);
 const CONSOLE_KEEP: usize = 500;
@@ -876,6 +879,13 @@ impl Engine {
             let poll = c.last_poll.elapsed() >= CONNECT_POLL;
             if poll {
                 c.last_poll = Instant::now();
+            }
+            if t > ESP_RESET_WAIT && !c.heard && !c.esp_reset {
+                c.esp_reset = true;
+                if let Some(l) = self.link.as_mut() {
+                    l.reset_esp32();
+                }
+                return;
             }
             let reset = t > WELCOME_WAIT && !c.reset_sent && !c.heard;
             if reset {

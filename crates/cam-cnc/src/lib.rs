@@ -11,6 +11,7 @@
 //! - [`sim`] — symulowany sterownik (`sim:grbl`, `sim:fluidnc`)
 
 pub mod client;
+pub mod diag;
 pub mod engine;
 pub mod gcode;
 pub mod grbl;

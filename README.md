@@ -3,7 +3,7 @@
 **Po polsku:** [README_pl.md](README_pl.md) · **Changes:** [CHANGELOG.md](CHANGELOG.md) · **For developers:** [DEVELOPMENT.md](DEVELOPMENT.md)
 
 > **Early development — a test version.** Millwise is at an early stage
-> (version 0.9.2) and changes every day. First runs of its G-code on a real
+> (version 0.9.3) and changes every day. First runs of its G-code on a real
 > router (FluidNC controller) went well, but the dimensions have not been
 > measured yet, LinuxCNC has not been tried on a machine, the 3D machining
 > has not been checked on a machine and the new machine control has not been
@@ -21,7 +21,7 @@ Polish and English.
 
 ![Millwise main window](docs/screenshot.png)
 
-## What it does (0.9.2)
+## What it does (0.9.3)
 
 - **DXF import:** lines, arcs, circles, polylines with arcs, splines,
   ellipses and blocks; loose pieces are joined into contours, inches are
@@ -135,8 +135,8 @@ The [Releases](https://github.com/cyryllo/millwise/releases) page has an
 (`sudo apt install ./millwise_…_amd64.deb`).
 
 ```sh
-chmod +x Millwise-0.9.2-x86_64.AppImage
-./Millwise-0.9.2-x86_64.AppImage
+chmod +x Millwise-0.9.3-x86_64.AppImage
+./Millwise-0.9.3-x86_64.AppImage
 ```
 
 Millwise chooses OpenGL by itself on NVIDIA cards and when the default

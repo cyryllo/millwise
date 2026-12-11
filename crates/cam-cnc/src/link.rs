@@ -69,6 +69,10 @@ fn conn_error(e: &serialport::Error) -> ConnError {
 /// Widać tylko procesy tego samego użytkownika — i to wystarcza (programy
 /// do sterowania maszyną, np. gSender, uruchamia ten sam użytkownik).
 pub fn port_user(device: &std::path::Path) -> Option<String> {
+    // testy z wirtualnym portem (socat trzyma jego drugą stronę)
+    if std::env::var_os("MILLWISE_IGNORE_PORT_USERS").is_some() {
+        return None;
+    }
     let target = std::fs::canonicalize(device).ok()?;
     let me = std::process::id().to_string();
     for entry in std::fs::read_dir("/proc").ok()?.flatten() {
@@ -87,6 +91,36 @@ pub fn port_user(device: &std::path::Path) -> Option<String> {
     None
 }
 
+/// Co zrobić z liniami DTR i RTS po otwarciu portu (diagnostyka porównuje sposoby).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Lines {
+    /// Jak pyserial (Kerfly, Vintyl, gSender): DTR i RTS włączone, bufor wejściowy pusty.
+    Pyserial,
+    /// Bez zmian — tak, jak zostawi je jądro.
+    Leave,
+    /// Obie wyłączone (płytki ESP32: zwykła praca bez resetu).
+    Off,
+}
+
+/// Otwiera prawdziwy port z wybranym ustawieniem linii DTR/RTS.
+pub fn open_serial(address: &str, baud: u32, lines: Lines) -> Result<Box<dyn Link>, ConnError> {
+    let timeout = Duration::from_millis(10);
+    let mut port = serialport::new(address, baud).timeout(timeout).open().map_err(|e| conn_error(&e))?;
+    match lines {
+        Lines::Pyserial => {
+            let _ = port.write_data_terminal_ready(true);
+            let _ = port.write_request_to_send(true);
+            let _ = port.clear(serialport::ClearBuffer::Input);
+        }
+        Lines::Leave => {}
+        Lines::Off => {
+            let _ = port.write_data_terminal_ready(false);
+            let _ = port.write_request_to_send(false);
+        }
+    }
+    Ok(Box::new(SerialLink { port, timeout }))
+}
+
 /// Otwiera port (`/dev/ttyUSB0`, `/dev/serial/by-id/...`) albo symulator (`sim:grbl`).
 /// Port otwierany jest na wyłączność — drugi program go nie dostanie.
 pub fn open(address: &str, baud: u32) -> Result<Box<dyn Link>, ConnError> {
@@ -99,15 +133,9 @@ pub fn open(address: &str, baud: u32) -> Result<Box<dyn Link>, ConnError> {
     if let Some(user) = port_user(std::path::Path::new(address)) {
         return Err(ConnError::InUse(user));
     }
-    let timeout = Duration::from_millis(10);
-    let mut port = serialport::new(address, baud).timeout(timeout).open().map_err(|e| conn_error(&e))?;
     // jak pyserial (gSender, Vintyl i inne programy, które łączą się z tymi płytkami):
-    // DTR i RTS jawnie włączone (biblioteka zostawia je, jak ustawi jądro),
-    // potem bufor wejściowy pusty
-    let _ = port.write_data_terminal_ready(true);
-    let _ = port.write_request_to_send(true);
-    let _ = port.clear(serialport::ClearBuffer::Input);
-    Ok(Box::new(SerialLink { port, timeout }))
+    // DTR i RTS jawnie włączone (biblioteka zostawia je, jak ustawi jądro)
+    open_serial(address, baud, Lines::Pyserial)
 }
 
 #[cfg(test)]

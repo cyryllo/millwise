@@ -6,6 +6,29 @@ Version numbers:
 - the **second number** goes up with every release that adds features;
 - the **third number** goes up for releases that only fix bugs.
 
+## 0.9.3 (2026-12-11)
+
+### Fixed
+
+- **Machine control: connecting to real FluidNC boards.** A board with an
+  ESP32 and a CH340 USB chip, which other senders reach without trouble, did
+  not connect („the controller does not respond”). Millwise now opens the
+  port the same way as those programs (the DTR and RTS lines on), accepts
+  any status report as a live controller, not only the welcome line, and
+  then asks for the firmware version; it waits up to 15 s for a board that
+  restarts when the port opens, resets the controller when it stays silent,
+  and restarts an ESP32 that is stuck in its programming mode.
+- A port that another program has open is reported with that program's
+  name instead of a silent controller.
+
+### Added
+
+- **Connection diagnostics:** a button in the Control tab (and
+  `millwise --diagnose [port] [speed]`) checks the system, the permissions
+  and the USB ports, talks to the board in several ways without moving the
+  machine, and saves a report with everything the board answered to a file
+  in the home folder.
+
 ## 0.9.2 (2026-12-10)
 
 ### Added

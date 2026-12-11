@@ -144,6 +144,8 @@ pub struct ControlTab {
     attention: Option<egui::UserAttentionType>,
     /// Okno „Zamknąć Millwise? Maszyna pracuje”.
     pub close_ask: bool,
+    /// Diagnostyka połączenia w tle: wynik (ścieżka raportu) i bieżący krok.
+    diag: Option<(std::sync::mpsc::Receiver<Result<std::path::PathBuf, String>>, std::sync::Arc<std::sync::Mutex<String>>)>,
 }
 
 fn notifier(ctx: &egui::Context) -> impl Fn() + Send + Clone + 'static {
@@ -299,6 +301,7 @@ impl ControlTab {
             strip_dismissed: false,
             attention: None,
             close_ask: false,
+            diag: None,
         }
     }
 
@@ -622,7 +625,7 @@ impl ControlTab {
                     });
             });
             ui.add_space(6.0);
-            if touch_button(ui, tr!("Połącz"), Some(BLUE), true, ui.available_width(), TOUCH_BIG).clicked() {
+            if touch_button(ui, tr!("Połącz"), Some(BLUE), self.diag.is_none(), ui.available_width(), TOUCH_BIG).clicked() {
                 self.connect(ctx, m);
             }
             match &conn {
@@ -642,8 +645,57 @@ impl ControlTab {
             if let Some(e) = &self.sender_error {
                 ui.label(RichText::new(e).color(RED));
             }
+            ui.add_space(4.0);
+            self.diag_ui(ui, m);
         });
         changed
+    }
+
+    /// Diagnostyka połączenia: przycisk, postęp, wynik (ścieżka raportu).
+    fn diag_ui(&mut self, ui: &mut egui::Ui, m: &Machine) {
+        if let Some((rx, step)) = &self.diag {
+            match rx.try_recv() {
+                Ok(res) => {
+                    self.notice = Some(match res {
+                        Ok(p) => tr!("Raport diagnostyki zapisano w pliku:\n{}\n\nWyślij go autorowi programu (np. w zgłoszeniu na GitHubie).", p.display()),
+                        Err(e) => tr!("Diagnostyka nie powiodła się: {}", e),
+                    });
+                    self.diag = None;
+                }
+                Err(_) => {
+                    let s = step.lock().map(|s| s.clone()).unwrap_or_default();
+                    ui.horizontal(|ui| {
+                        ui.spinner();
+                        ui.label(RichText::new(tr!("Diagnostyka trwa (około minuty): {}", s)).color(BLUE));
+                    });
+                    ui.ctx().request_repaint_after(Duration::from_millis(300));
+                    return;
+                }
+            }
+        }
+        let port = (!m.port.is_empty() && !m.port.starts_with("sim:")).then(|| m.port.clone());
+        if ui
+            .add(egui::Button::new(RichText::new(tr!("Diagnostyka połączenia…")).size(14.0)).min_size(egui::vec2(ui.available_width(), 36.0)))
+            .on_hover_text(tr!("Sprawdza system, uprawnienia i port, rozmawia z płytką kilkoma sposobami (bez ruchu maszyny) i zapisuje raport do pliku w katalogu domowym."))
+            .clicked()
+        {
+            let (tx, rx) = std::sync::mpsc::channel();
+            let step = std::sync::Arc::new(std::sync::Mutex::new(String::new()));
+            let s2 = step.clone();
+            let baud = m.baud;
+            let ctx = ui.ctx().clone();
+            std::thread::spawn(move || {
+                let res = cam_cnc::diag::run_to_file(port.as_deref(), baud, &|t| {
+                    if let Ok(mut s) = s2.lock() {
+                        *s = t.to_string();
+                    }
+                    ctx.request_repaint();
+                });
+                let _ = tx.send(res.map_err(|e| e.to_string()));
+                ctx.request_repaint();
+            });
+            self.diag = Some((rx, step));
+        }
     }
 
     fn position_card(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, m: &Machine) {

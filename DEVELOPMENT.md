@@ -115,6 +115,23 @@ window and let the control process finish, or stop and close. Screenshots:
 `MILLWISE_OPEN=connect=…,dialog=run,projecttab` (strip), add `closeask` for
 the close question.
 
+Connecting: the port is opened like pyserial does it (DTR and RTS on, the
+input buffer emptied). The process asks for the status every second and
+takes any status report or welcome line as a live controller, then sends
+`$I` for the firmware; after 3 s of silence it resets the controller
+(Ctrl-X), after 6 s it restarts an ESP32 with the RTS/DTR lines (as esptool
+does), and gives up after 15 s. A port another process of the same user has
+open is refused with that process's name (`MILLWISE_IGNORE_PORT_USERS=1`
+turns the check off for tests with `socat` virtual ports).
+
+`millwise --diagnose [port] [speed]` (and a button in the Control tab) writes
+`~/millwise-diagnostyka-DATE.txt` (`crates/cam-cnc/src/diag.rs`): system,
+groups, services that grab ports, the USB ports, then three 12 s sessions
+with different DTR/RTS settings logging every byte with its time (only `?`,
+Ctrl-X and `$I` are sent), and a full connection through the engine. To try
+it without a machine: `socat pty,raw,echo=0,link=/tmp/a pty,raw,echo=0,link=/tmp/b`
+and a small fake board on `/tmp/b`.
+
 Testing without a machine: the address `sim:grbl` or `sim:fluidnc` (optionally
 `?speed=20` to run faster) opens a simulated controller. The tests in
 `crates/cam-cnc/tests` run whole jobs on it; `cargo run -p cam-cnc --example
