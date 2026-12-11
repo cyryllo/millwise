@@ -96,6 +96,9 @@ pub enum ConnError {
     NotFound,
     /// Port zajęty przez inny program.
     Busy,
+    /// Port ma otwarty inny program (nazwa procesu, np. „vintyl”) — czytałby
+    /// odpowiedzi sterownika zamiast nas.
+    InUse(String),
     /// Port otwarty, ale sterownik nie odpowiada.
     NoResponse,
     Io(String),

@@ -537,6 +537,7 @@
  "Port USB": "USB port",
  "Port USB maszyny": "Machine USB port",
  "Port jest zajęty przez inny program.": "The port is in use by another program.",
+ "Port ma otwarty inny program: {}. Zamknij go albo rozłącz w nim maszynę — inaczej odpowiedzi sterownika trafiają do niego.": "Another program has the port open: {}. Close it or disconnect the machine there — otherwise the controller's answers go to it.",
  "Port znika zaraz po podłączeniu płytki z CH340 (Ubuntu)? Zabiera go usługa dla monitorów brajlowskich — pomaga: sudo apt remove brltty": "The port disappears right after plugging in a CH340 board (Ubuntu)? The braille display service takes it — this helps: sudo apt remove brltty",
  "Portalowa": "Gantry",
  "Postprocesor z maszyny: {}": "Post-processor from the machine: {}",

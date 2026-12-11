@@ -187,6 +187,9 @@ fn conn_error_text(e: &ConnError) -> String {
         ConnError::NoAccess => tr!("Brak uprawnień do portu.").into(),
         ConnError::NotFound => tr!("Nie ma takiego portu — sprawdź kabel USB i czy sterownik ma zasilanie.").into(),
         ConnError::Busy => tr!("Port jest zajęty przez inny program.").into(),
+        ConnError::InUse(p) => {
+            tr!("Port ma otwarty inny program: {}. Zamknij go albo rozłącz w nim maszynę — inaczej odpowiedzi sterownika trafiają do niego.", p)
+        }
         ConnError::NoResponse => {
             tr!("Sterownik nie odpowiada — sprawdź prędkość portu i czy maszyna jest włączona. To, co przyszło z portu, widać w zakładce Konsola.").into()
         }

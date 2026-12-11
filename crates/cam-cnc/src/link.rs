@@ -65,6 +65,28 @@ fn conn_error(e: &serialport::Error) -> ConnError {
     }
 }
 
+/// Inny proces, który ma ten plik urządzenia otwarty: nazwa programu.
+/// Widać tylko procesy tego samego użytkownika — i to wystarcza (programy
+/// do sterowania maszyną, np. gSender, uruchamia ten sam użytkownik).
+pub fn port_user(device: &std::path::Path) -> Option<String> {
+    let target = std::fs::canonicalize(device).ok()?;
+    let me = std::process::id().to_string();
+    for entry in std::fs::read_dir("/proc").ok()?.flatten() {
+        let pid = entry.file_name().to_string_lossy().into_owned();
+        if !pid.bytes().all(|b| b.is_ascii_digit()) || pid == me {
+            continue;
+        }
+        let Ok(fds) = std::fs::read_dir(entry.path().join("fd")) else { continue };
+        for fd in fds.flatten() {
+            if std::fs::read_link(fd.path()).is_ok_and(|l| l == target) {
+                let name = std::fs::read_to_string(entry.path().join("comm")).unwrap_or_default();
+                return Some(format!("{} (pid {pid})", name.trim()));
+            }
+        }
+    }
+    None
+}
+
 /// Otwiera port (`/dev/ttyUSB0`, `/dev/serial/by-id/...`) albo symulator (`sim:grbl`).
 /// Port otwierany jest na wyłączność — drugi program go nie dostanie.
 pub fn open(address: &str, baud: u32) -> Result<Box<dyn Link>, ConnError> {
@@ -73,7 +95,31 @@ pub fn open(address: &str, baud: u32) -> Result<Box<dyn Link>, ConnError> {
             .map(|s| Box::new(s) as Box<dyn Link>)
             .ok_or(ConnError::NotFound);
     }
+    // inny program z otwartym portem (np. pyserial bez blokady) zabierałby odpowiedzi sterownika
+    if let Some(user) = port_user(std::path::Path::new(address)) {
+        return Err(ConnError::InUse(user));
+    }
     let timeout = Duration::from_millis(10);
     let port = serialport::new(address, baud).timeout(timeout).open().map_err(|e| conn_error(&e))?;
     Ok(Box::new(SerialLink { port, timeout }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn finds_another_program_that_holds_the_device_open() {
+        let path = std::env::temp_dir().join(format!("millwise-port-user-{}", std::process::id()));
+        std::fs::write(&path, b"x").unwrap();
+        assert_eq!(port_user(&path), None);
+        // inny proces trzyma plik otwarty (jak program sterujący z otwartym portem)
+        let mut child = std::process::Command::new("sleep").arg("5").stdin(std::fs::File::open(&path).unwrap()).spawn().unwrap();
+        std::thread::sleep(Duration::from_millis(100));
+        let found = port_user(&path);
+        let _ = child.kill();
+        let _ = child.wait();
+        let _ = std::fs::remove_file(&path);
+        assert!(found.as_deref().is_some_and(|f| f.starts_with("sleep")), "{found:?}");
+    }
 }
