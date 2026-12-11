@@ -100,7 +100,13 @@ pub fn open(address: &str, baud: u32) -> Result<Box<dyn Link>, ConnError> {
         return Err(ConnError::InUse(user));
     }
     let timeout = Duration::from_millis(10);
-    let port = serialport::new(address, baud).timeout(timeout).open().map_err(|e| conn_error(&e))?;
+    let mut port = serialport::new(address, baud).timeout(timeout).open().map_err(|e| conn_error(&e))?;
+    // jak pyserial (gSender, Vintyl i inne programy, które łączą się z tymi płytkami):
+    // DTR i RTS jawnie włączone (biblioteka zostawia je, jak ustawi jądro),
+    // potem bufor wejściowy pusty
+    let _ = port.write_data_terminal_ready(true);
+    let _ = port.write_request_to_send(true);
+    let _ = port.clear(serialport::ClearBuffer::Input);
     Ok(Box::new(SerialLink { port, timeout }))
 }
 

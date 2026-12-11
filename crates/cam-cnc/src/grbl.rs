@@ -189,7 +189,8 @@ pub fn parse_line(line: &str) -> Response {
     if let Some(b) = l.strip_prefix('<').and_then(|b| b.strip_suffix('>')) {
         return Response::Status(parse_status(b));
     }
-    if l.starts_with("Grbl ") || l.starts_with("GrblHAL ") {
+    // jak Kerfly i Vintyl: każda linia zaczynająca się od „Grbl” (FluidNC: „Grbl 3.x [FluidNC …]”)
+    if l.starts_with("Grbl") {
         let version = l.split_whitespace().nth(1).unwrap_or("").to_string();
         return Response::Welcome { version, fluidnc: l.contains("FluidNC") };
     }
@@ -329,6 +330,8 @@ mod tests {
             parse_line("Grbl 3.9.4 [FluidNC v3.9.4 (wifi) '$' for help]"),
             Response::Welcome { version: "3.9.4".into(), fluidnc: true }
         );
+        assert!(matches!(parse_line("GrblHAL 1.1f ['$' or '$HELP' for help]"), Response::Welcome { .. }));
+        assert!(matches!(parse_line("Grbl v3.9 [FluidNC v3.9.4 (noradio) '$' for help]"), Response::Welcome { fluidnc: true, .. }));
         assert_eq!(parse_line("[MSG:'$H'|'$X' to unlock]"), Response::Msg("'$H'|'$X' to unlock".into()));
         assert_eq!(parse_line("[PRB:0.000,0.000,-32.417:1]"), Response::Probe { pos: [0.0, 0.0, -32.417], ok: true });
         assert_eq!(parse_line("$110=2000.000"), Response::Setting("$110=2000.000".into()));
