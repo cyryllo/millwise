@@ -1206,5 +1206,9 @@
  "Odkurzacz włącz": "Dust extractor on",
  "Odkurzacz wyłącz": "Dust extractor off",
  "Rozgrzanie wrzeciona (1 min)": "Spindle warm-up (1 min)",
- "Ustawienia sterownika ($$)": "Controller settings ($$)"
+ "Ustawienia sterownika ($$)": "Controller settings ($$)",
+ "Makra maszyny": "Machine macros",
+ "aktywne": "active",
+ "Przycisk w zakładce Sterowanie": "Button in the Control tab",
+ "Zamknij": "Close"
 }
