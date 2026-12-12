@@ -1175,5 +1175,8 @@
  "− / + = o 10%": "− / + = by 10%",
  "Obrabiaj": "Run on machine",
  "Zakładka Sterowanie z programem z tego projektu": "The Control tab with the program from this project",
- "pole robocze {} × {} mm": "work area {} × {} mm"
+ "pole robocze {} × {} mm": "work area {} × {} mm",
+ "Jazda do pozycji zmiany narzędzia": "Move to the tool change position",
+ "Cały obszar": "Whole area",
+ "kółko / dwa palce = przybliż · przeciągnij = przesuń · dwuklik = cały obszar": "wheel / two fingers = zoom · drag = pan · double-click = whole area"
 }

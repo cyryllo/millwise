@@ -47,6 +47,13 @@ pub enum Icon {
     Stock,
     Document,
     Curve,
+    // sterowanie maszyną
+    Home,
+    Unlock,
+    ProbeZ,
+    ToolChange,
+    GoZero,
+    ZeroXYZ,
 }
 
 const BLUE: Color32 = Color32::from_rgb(52, 120, 220);
@@ -414,6 +421,70 @@ pub fn draw(painter: &egui::Painter, r: Rect, icon: Icon) {
         }
         Icon::Curve => {
             painter.add(Shape::line(wave(-4.0), st(3.0, BLUE_LIGHT)));
+        }
+        Icon::Home => {
+            // domek (bazowanie) w narożniku z dwiema krańcówkami
+            poly(&[(20.0, 5.0), (35.0, 18.0), (5.0, 18.0)], BLUE_LIGHT, st(1.0, OUTLINE));
+            painter.rect(rect(9.0, 18.0, 22.0, 16.0), 0.0, BLUE, st(1.0, OUTLINE), StrokeKind::Inside);
+            painter.rect_filled(rect(17.0, 24.0, 6.0, 10.0), 0.0, BLUE_DARK);
+        }
+        Icon::Unlock => {
+            // otwarta kłódka
+            let shackle: Vec<Pos2> = (0..=16).map(|i| {
+                let a = PI + PI * i as f32 / 16.0;
+                p(15.0 + 7.0 * a.cos(), 13.0 + 7.0 * a.sin())
+            }).collect();
+            painter.add(Shape::line(shackle, st(3.0, STEEL)));
+            line(&[(8.0, 13.0), (8.0, 19.0)], st(3.0, STEEL));
+            painter.rect(rect(12.0, 19.0, 22.0, 16.0), 2.0 * k, AMBER, st(1.0, OUTLINE), StrokeKind::Inside);
+            painter.circle_filled(p(23.0, 25.5), 2.2 * k, OUTLINE);
+            line(&[(23.0, 26.0), (23.0, 30.0)], st(2.0, OUTLINE));
+        }
+        Icon::ProbeZ => {
+            // frez nad płytką sondy, strzałka w dół
+            painter.rect_filled(rect(15.0, 3.0, 10.0, 8.0), 0.0, STEEL_DARK);
+            painter.rect_filled(rect(16.5, 11.0, 7.0, 12.0), 0.0, STEEL);
+            for d in [3.0, 7.0] {
+                line(&[(16.5, 13.0 + d), (23.5, 11.0 + d)], st(1.0, LINE_DARK));
+            }
+            painter.rect(rect(6.0, 29.0, 28.0, 6.0), k, AMBER, st(1.0, OUTLINE), StrokeKind::Inside);
+            line(&[(33.0, 8.0), (33.0, 22.0)], st(2.0, GREEN));
+            poly(&[(29.5, 20.0), (36.5, 20.0), (33.0, 25.0)], GREEN, Stroke::NONE);
+        }
+        Icon::ToolChange => {
+            // frez i dwie strzałki w kółko
+            painter.rect_filled(rect(16.0, 6.0, 8.0, 8.0), 0.0, STEEL_DARK);
+            painter.rect_filled(rect(17.0, 14.0, 6.0, 16.0), 0.0, STEEL);
+            for d in [3.0, 7.0, 11.0] {
+                line(&[(17.0, 15.0 + d), (23.0, 13.0 + d)], st(1.0, LINE_DARK));
+            }
+            let arc = |a0: f32, a1: f32| -> Vec<Pos2> {
+                (0..=12).map(|i| {
+                    let a = a0 + (a1 - a0) * i as f32 / 12.0;
+                    p(20.0 + 15.0 * a.cos(), 19.0 + 15.0 * a.sin())
+                }).collect()
+            };
+            painter.add(Shape::line(arc(PI * 0.75, PI * 1.25), st(2.2, BLUE_LIGHT)));
+            painter.add(Shape::line(arc(-PI * 0.25, PI * 0.25), st(2.2, BLUE_LIGHT)));
+            poly(&[(7.5, 25.0), (13.0, 27.0), (6.0, 31.0)], BLUE_LIGHT, Stroke::NONE);
+            poly(&[(32.5, 13.0), (27.0, 11.0), (34.0, 7.0)], BLUE_LIGHT, Stroke::NONE);
+        }
+        Icon::GoZero => {
+            // strzałka do zera przedmiotu
+            line(&[(8.0, 32.0), (20.0, 32.0)], st(2.4, Color32::from_rgb(224, 90, 90)));
+            line(&[(8.0, 32.0), (8.0, 20.0)], st(2.4, Color32::from_rgb(70, 194, 90)));
+            painter.circle_filled(p(8.0, 32.0), 4.0 * k, WHITE);
+            dashed(vec![p(33.0, 7.0), p(15.0, 25.0)], st(1.6, WHITE));
+            poly(&[(12.0, 28.0), (13.5, 20.5), (19.5, 26.5)], WHITE, Stroke::NONE);
+            painter.circle_filled(p(33.0, 7.0), 3.5 * k, RED);
+        }
+        Icon::ZeroXYZ => {
+            // trzy osie z punktu zera
+            painter.rect_stroke(rect(7.0, 8.0, 27.0, 24.0), 0.0, st(1.4, PLATE), StrokeKind::Middle);
+            line(&[(7.0, 32.0), (21.0, 32.0)], st(2.4, Color32::from_rgb(224, 90, 90)));
+            line(&[(7.0, 32.0), (16.0, 23.0)], st(2.4, Color32::from_rgb(70, 194, 90)));
+            line(&[(7.0, 32.0), (7.0, 17.0)], st(2.4, Color32::from_rgb(90, 140, 240)));
+            painter.circle_filled(p(7.0, 32.0), 4.0 * k, WHITE);
         }
     }
 }

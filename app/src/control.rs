@@ -4,6 +4,7 @@
 //!
 //! Rozmiary przycisków i pól są dobrane pod ekran dotykowy (co najmniej 44 px).
 
+use crate::icons::{self, Icon};
 use crate::ui_kit;
 use cam_cnc::client::{self, Client, Snapshot};
 use cam_cnc::grbl::MachineState;
@@ -69,6 +70,12 @@ struct ProbeForm {
 /// Wysokość przycisku pod palec.
 const TOUCH: f32 = 44.0;
 const TOUCH_BIG: f32 = 56.0;
+/// Kafelki (kwadratowe przyciski z ikoną) w lewej kolumnie: cztery w rzędzie.
+const TILE_GAP: f32 = 6.0;
+
+fn tile_side(ui: &egui::Ui) -> f32 {
+    ((ui.available_width() - 3.0 * TILE_GAP) / 4.0).floor()
+}
 
 pub struct ControlTab {
     /// Gniazdo procesu sterującego.
@@ -140,6 +147,9 @@ pub struct ControlTab {
     next: Option<(String, std::sync::Arc<Vec<String>>)>,
     /// Pasek pracy po zakończeniu programu zamknięty przyciskiem OK.
     strip_dismissed: bool,
+    /// Widok z góry: przybliżenie (1 = cały obszar, najdalej) i środek [mm] (None = środek obszaru).
+    view_zoom: f64,
+    view_center: Option<[f64; 2]>,
     /// Prośba o uwagę dla okna (program czeka albo się skończył).
     attention: Option<egui::UserAttentionType>,
     /// Okno „Zamknąć Millwise? Maszyna pracuje”.
@@ -228,7 +238,56 @@ pub fn dot_label(ui: &mut egui::Ui, color: Color32, filled: bool, text: RichText
 /// Szerokość jest stała — dłuższy napis łamie się na kolejne wiersze (przycisk rośnie
 /// w dół), zamiast rozpychać kolumnę poza panel.
 pub fn touch_button(ui: &mut egui::Ui, text: &str, color: Option<Color32>, enabled: bool, width: f32, h: f32) -> egui::Response {
-    let mut b = egui::Button::new(RichText::new(text).size(if h >= TOUCH_BIG { 17.0 } else { 15.0 }))
+    touch_icon_button(ui, None, text, color, enabled, width, h)
+}
+
+/// Kwadratowy kafelek pod palec: ikona u góry, napis (łamany) pod nią.
+pub fn tile_button(ui: &mut egui::Ui, icon: Icon, text: &str, color: Option<Color32>, enabled: bool, side: f32) -> egui::Response {
+    let sense = if enabled { egui::Sense::click() } else { egui::Sense::hover() };
+    let (rect, resp) = ui.allocate_exact_size(egui::vec2(side, side), sense);
+    if ui.is_rect_visible(rect) {
+        let v = if enabled { ui.style().interact(&resp) } else { &ui.style().visuals.widgets.noninteractive };
+        let (fill, stroke) = match color {
+            Some(c) if enabled => (c.gamma_multiply(0.45), Stroke::new(1.0, c)),
+            _ => (if enabled { v.weak_bg_fill } else { ui.style().visuals.widgets.inactive.weak_bg_fill.gamma_multiply(0.6) }, v.bg_stroke),
+        };
+        let painter = ui.painter();
+        painter.rect(rect, 6.0, fill, stroke, egui::StrokeKind::Inside);
+        let mut ip = painter.clone();
+        if !enabled {
+            ip.multiply_opacity(0.4);
+        }
+        let isz = (side * 0.40).min(34.0);
+        icons::draw(&ip, egui::Rect::from_center_size(egui::pos2(rect.center().x, rect.top() + 6.0 + isz / 2.0), egui::vec2(isz, isz)), icon);
+        let tc = if enabled { v.text_color() } else { Color32::from_gray(110) };
+        // napis wyśrodkowany, łamany do szerokości kafelka
+        let mut job = egui::text::LayoutJob::simple(text.to_string(), egui::FontId::proportional(13.0), tc, side - 8.0);
+        job.halign = egui::Align::Center;
+        let galley = ui.fonts_mut(|f| f.layout_job(job));
+        let top = rect.top() + 10.0 + isz;
+        let gpos = egui::pos2(rect.center().x, top + ((rect.bottom() - 4.0 - top) - galley.size().y).max(0.0) / 2.0);
+        painter.galley(gpos, galley, tc);
+    }
+    resp
+}
+
+/// Przycisk pod palec z ikoną po lewej (jak `touch_button`).
+pub fn touch_icon_button(ui: &mut egui::Ui, icon: Option<Icon>, text: &str, color: Option<Color32>, enabled: bool, width: f32, h: f32) -> egui::Response {
+    let label = RichText::new(text).size(if h >= TOUCH_BIG { 17.0 } else { 15.0 });
+    let b = match icon {
+        Some(icon) => egui::Button::new((
+            egui::Atom::paint(egui::vec2(26.0, 26.0), move |ui: &egui::Ui, args: egui::AtomPaintArgs| {
+                let mut painter = ui.painter().clone();
+                if !enabled {
+                    painter.multiply_opacity(0.4);
+                }
+                icons::draw(&painter, args.rect, icon);
+            }),
+            label,
+        )),
+        None => egui::Button::new(label),
+    };
+    let mut b = b
         .wrap()
         .min_size(egui::vec2(width, h))
         .corner_radius(6.0);
@@ -306,6 +365,8 @@ impl ControlTab {
             dev_autorun: false,
             next: None,
             strip_dismissed: false,
+            view_zoom: 1.0,
+            view_center: None,
             attention: None,
             close_ask: false,
             diag: None,
@@ -768,14 +829,15 @@ impl ControlTab {
             }
             ui.add_space(4.0);
             ui.horizontal(|ui| {
-                let w = (ui.available_width() - 16.0) / 3.0;
-                if touch_button(ui, tr!("Zero XY"), None, can_zero, w, TOUCH).clicked() {
+                ui.spacing_mut().item_spacing.x = TILE_GAP;
+                let side = tile_side(ui);
+                if tile_button(ui, Icon::ZeroBL, tr!("Zero XY"), None, can_zero, side).clicked() {
                     zero = Some("XY");
                 }
-                if touch_button(ui, tr!("Zero XYZ"), None, can_zero, w, TOUCH).clicked() {
+                if tile_button(ui, Icon::ZeroXYZ, tr!("Zero XYZ"), None, can_zero, side).clicked() {
                     zero = Some("XYZ");
                 }
-                if touch_button(ui, tr!("Idź do X0 Y0"), None, can_zero, w, TOUCH)
+                if tile_button(ui, Icon::GoZero, tr!("Idź do X0 Y0"), None, can_zero, side)
                     .on_hover_text(tr!("Szybki ruch do zera przedmiotu, najpierw w górę na bezpieczną wysokość"))
                     .clicked()
                 {
@@ -873,7 +935,7 @@ impl ControlTab {
         Some([ax0 - wco[0], ay0 - wco[1], ax1 - wco[0], ay1 - wco[1]])
     }
 
-    fn work_view(&self, ui: &mut egui::Ui, rect: egui::Rect, m: &Machine, stock: Option<cam_geom::Aabb2>, prog: Option<(usize, std::sync::Arc<cam_cnc::gcode::Parsed>)>) {
+    fn work_view(&mut self, ui: &mut egui::Ui, rect: egui::Rect, m: &Machine, stock: Option<cam_geom::Aabb2>, prog: Option<(usize, std::sync::Arc<cam_cnc::gcode::Parsed>)>) {
         let painter = ui.painter_at(rect);
         painter.rect_filled(rect, 0.0, Color32::from_rgb(22, 24, 27));
         let tool = self.snap.status.wpos.filter(|_| self.snap.conn.is_connected());
@@ -905,14 +967,49 @@ impl ControlTab {
             y1 = y1.max(t[1] + 20.0);
         }
         let inner = rect.shrink(30.0);
-        let k = (inner.width() as f64 / (x1 - x0)).min(inner.height() as f64 / (y1 - y0));
-        let cx = (x0 + x1) / 2.0;
-        let cy = (y0 + y1) / 2.0;
+        let k_fit = (inner.width() as f64 / (x1 - x0)).min(inner.height() as f64 / (y1 - y0));
+        // przybliżanie: kółko / dwa palce wokół wskaźnika, przeciąganie przesuwa,
+        // dwuklik = cały obszar; najdalej cały obszar (pole robocze), najbliżej 1 mm ≈ 60 px
+        let max_zoom = (60.0 / k_fit).max(1.0);
+        let resp = ui.interact(rect, egui::Id::unique("ctl_view"), egui::Sense::click_and_drag());
+        let mid = [(x0 + x1) / 2.0, (y0 + y1) / 2.0];
+        let mut c = self.view_center.unwrap_or(mid);
+        let mut zoom = self.view_zoom.clamp(1.0, max_zoom);
+        let world = |p: egui::Pos2, c: [f64; 2], k: f64| [c[0] + (p.x - inner.center().x) as f64 / k, c[1] - (p.y - inner.center().y) as f64 / k];
+        if resp.hovered() {
+            let (scroll, pinch, pointer) = ui.input(|i| (i.smooth_scroll_delta.y, i.zoom_delta(), i.pointer.hover_pos()));
+            let f = pinch as f64 * (scroll as f64 * 0.002).exp();
+            if (f - 1.0).abs() > 1e-6 {
+                let new_zoom = (zoom * f).clamp(1.0, max_zoom);
+                // punkt pod wskaźnikiem zostaje w miejscu
+                if let Some(p) = pointer {
+                    let before = world(p, c, k_fit * zoom);
+                    let after = world(p, c, k_fit * new_zoom);
+                    c = [c[0] + before[0] - after[0], c[1] + before[1] - after[1]];
+                }
+                zoom = new_zoom;
+            }
+        }
+        if resp.dragged() {
+            let d = resp.drag_delta();
+            c = [c[0] - d.x as f64 / (k_fit * zoom), c[1] + d.y as f64 / (k_fit * zoom)];
+        }
+        if resp.double_clicked() {
+            zoom = 1.0;
+        }
+        // środek tylko tak daleko, żeby widok nie wyszedł poza obszar
+        let k = k_fit * zoom;
+        let (hw, hh) = (inner.width() as f64 / 2.0 / k, inner.height() as f64 / 2.0 / k);
+        let clamp_c = |v: f64, lo: f64, hi: f64, half: f64| if hi - lo <= 2.0 * half { (lo + hi) / 2.0 } else { v.clamp(lo + half, hi - half) };
+        c = [clamp_c(c[0], x0, x1, hw), clamp_c(c[1], y0, y1, hh)];
+        self.view_zoom = zoom;
+        self.view_center = (zoom > 1.0 + 1e-9).then_some(c);
+        let (cx, cy) = (c[0], c[1]);
         let to = |x: f64, y: f64| {
             egui::pos2(inner.center().x + ((x - cx) * k) as f32, inner.center().y - ((y - cy) * k) as f32)
         };
-        // siatka co 10 mm (albo 50 mm przy małej skali)
-        let step = if k * 10.0 < 8.0 { 50.0 } else { 10.0 };
+        // siatka: najdrobniejszy krok, przy którym linie są co najmniej 8 px od siebie
+        let step = [1.0, 5.0, 10.0, 50.0, 100.0].into_iter().find(|s| k * s >= 8.0).unwrap_or(500.0);
         let grid = Stroke::new(1.0, Color32::from_rgb(32, 36, 41));
         let mut g = (x0 / step).floor() * step;
         while g <= x1 {
@@ -965,6 +1062,42 @@ impl ControlTab {
             egui::FontId::proportional(12.0),
             ui_kit::LABEL,
         );
+        painter.text(
+            rect.left_bottom() + egui::vec2(12.0, -10.0),
+            egui::Align2::LEFT_BOTTOM,
+            tr!("kółko / dwa palce = przybliż · przeciągnij = przesuń · dwuklik = cały obszar"),
+            egui::FontId::proportional(11.0),
+            ui_kit::LABEL,
+        );
+        // przyciski pod palec w prawym dolnym rogu: −, +, cały obszar
+        let size = egui::vec2(44.0, 44.0);
+        let mut x = rect.right() - 10.0;
+        let y = rect.bottom() - 10.0 - size.y;
+        let mut put = |ui: &mut egui::Ui, w: f32, text: &str, enabled: bool| {
+            x -= w;
+            let r = egui::Rect::from_min_size(egui::pos2(x, y), egui::vec2(w, size.y));
+            x -= 6.0;
+            let b = egui::Button::new(RichText::new(text).size(if text.chars().count() > 1 { 14.0 } else { 20.0 })).corner_radius(6.0);
+            ui.put(r, |ui: &mut egui::Ui| ui.add_enabled(enabled, b)).clicked()
+        };
+        let fit = put(ui, 110.0, tr!("Cały obszar"), zoom > 1.0 + 1e-9);
+        let zoom_in = put(ui, size.x, "+", zoom < max_zoom);
+        let zoom_out = put(ui, size.x, "−", zoom > 1.0 + 1e-9);
+        if fit {
+            self.view_zoom = 1.0;
+            self.view_center = None;
+        }
+        if zoom_in {
+            self.view_zoom = (zoom * 1.5).min(max_zoom);
+            self.view_center = Some(c);
+        }
+        if zoom_out {
+            self.view_zoom = (zoom / 1.5).max(1.0);
+            self.view_center = Some(c);
+        }
+        if fit || zoom_in || zoom_out {
+            ui.ctx().request_repaint();
+        }
     }
 
     /// Lista portów USB. Zwraca true, gdy wybrano port (zapisać maszynę).
@@ -1283,32 +1416,31 @@ impl ControlTab {
         ui_kit::card(ui, |ui| {
             ui_kit::title(ui, tr!("Maszyna"));
             ui.horizontal(|ui| {
-                let w = (ui.available_width() - 8.0) / 2.0;
-                if touch_button(ui, tr!("Bazowanie"), None, ok && (idle || alarm), w, TOUCH)
+                ui.spacing_mut().item_spacing.x = TILE_GAP;
+                let side = tile_side(ui);
+                if tile_button(ui, Icon::Home, tr!("Bazowanie"), None, ok && (idle || alarm), side)
                     .on_hover_text(tr!("$H — jazda do wyłączników krańcowych; po niej pozycja maszyny jest pewna"))
                     .clicked()
                 {
                     open = Some(Dialog::Home);
                 }
                 let c = if alarm { Some(RED) } else { None };
-                if touch_button(ui, tr!("Odblokuj"), c, ok && alarm, w, TOUCH).clicked() {
+                if tile_button(ui, Icon::Unlock, tr!("Odblokuj"), c, ok && alarm, side).clicked() {
                     if self.snap.last_alarm.is_some() {
                         open = Some(Dialog::Unlock);
                     } else {
                         unlock_now = true; // alarm po starcie: maszyna czeka na $H albo $X
                     }
                 }
-            });
-            ui.horizontal(|ui| {
-                let w = (ui.available_width() - 8.0) / 2.0;
-                if touch_button(ui, tr!("Sonda Z"), None, ok && idle, w, TOUCH)
+                if tile_button(ui, Icon::ProbeZ, tr!("Sonda Z"), None, ok && idle, side)
                     .on_hover_text(tr!("Pomiar wysokości narzędzia płytką i zero Z"))
                     .clicked()
                 {
                     open = Some(Dialog::Probe);
                 }
                 let has_pos = m.tool_change_pos.is_some();
-                if touch_button(ui, tr!("Pozycja zmiany narz."), None, ok && idle && has_pos, w, TOUCH)
+                if tile_button(ui, Icon::ToolChange, tr!("Zmiana narzędzia"), None, ok && idle && has_pos, side)
+                    .on_hover_text(tr!("Jazda do pozycji zmiany narzędzia"))
                     .on_disabled_hover_text(if has_pos {
                         tr!("Maszyna musi stać")
                     } else {
