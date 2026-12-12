@@ -3,3 +3,4 @@
 *.ngc
 *.gcode
 /dist
+/CLAUDE.md
