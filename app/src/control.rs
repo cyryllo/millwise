@@ -243,17 +243,16 @@ pub fn touch_button(ui: &mut egui::Ui, text: &str, color: Option<Color32>, enabl
     .inner
 }
 
-/// Krótka nazwa portu do pokazania: `/dev/ttyUSB0`, a dla stałej nazwy z by-id — jej koniec.
+/// Krótka nazwa portu do pokazania: `/dev/ttyUSB0`; stała nazwa z by-id tylko wtedy,
+/// gdy urządzenia nie ma (wtedy jej koniec). Pełny opis jest w oknie wyboru portu.
 pub fn port_label(port: &str) -> String {
     if port.starts_with("sim:") {
         return tr!("Symulowana maszyna").into();
     }
     if let Some(name) = port.strip_prefix("/dev/serial/by-id/") {
-        let real = std::fs::canonicalize(port).ok().map(|p| p.display().to_string());
-        let short: String = name.trim_start_matches("usb-").chars().take(28).collect();
-        return match real {
-            Some(r) => format!("{r} · {short}"),
-            None => short,
+        return match std::fs::canonicalize(port) {
+            Ok(real) => real.display().to_string(),
+            Err(_) => name.trim_start_matches("usb-").chars().take(28).collect(),
         };
     }
     port.to_string()
@@ -608,9 +607,13 @@ impl ControlTab {
                 return;
             }
 
-            // wybór portu: duże pole, dotknięcie otwiera listę
+            // wybór portu: duże pole, dotknięcie otwiera listę; pola portu i prędkości
+            // w jednej kolumnie, tej samej szerokości
+            let label_w = 72.0;
             ui.horizontal(|ui| {
-                ui.label(RichText::new(tr!("Port USB")).color(ui_kit::LABEL));
+                ui.allocate_ui_with_layout(egui::vec2(label_w, TOUCH), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                    ui.label(RichText::new(tr!("Port USB")).color(ui_kit::LABEL));
+                });
                 let text = if m.port.is_empty() { tr!("wybierz port…").to_string() } else { port_label(&m.port) };
                 let w = ui.available_width();
                 if touch_button(ui, &text, None, true, w, TOUCH).on_hover_text(tr!("Lista portów USB")).clicked() {
@@ -618,10 +621,13 @@ impl ControlTab {
                 }
             });
             ui.horizontal(|ui| {
-                ui.label(RichText::new(tr!("Prędkość")).color(ui_kit::LABEL));
+                ui.allocate_ui_with_layout(egui::vec2(label_w, TOUCH), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                    ui.label(RichText::new(tr!("Prędkość")).color(ui_kit::LABEL));
+                });
                 ui.spacing_mut().interact_size.y = TOUCH;
+                // pełna szerokość (zewnętrzna) — równo z polem portu
                 egui::ComboBox::from_id_salt("ctl_baud")
-                    .width(ui.available_width() - 8.0)
+                    .width(ui.available_width())
                     .height(300.0)
                     .selected_text(RichText::new(format!("{} bit/s", m.baud)).size(15.0))
                     .show_ui(ui, |ui| {
@@ -676,7 +682,7 @@ impl ControlTab {
                     let s = step.lock().map(|s| s.clone()).unwrap_or_default();
                     ui.horizontal(|ui| {
                         ui.spinner();
-                        ui.label(RichText::new(tr!("Diagnostyka trwa (około minuty): {}", s)).color(BLUE));
+                        ui.add(egui::Label::new(RichText::new(tr!("Diagnostyka trwa (około minuty): {}", s)).color(BLUE)).wrap());
                     });
                     ui.ctx().request_repaint_after(Duration::from_millis(300));
                     return;
