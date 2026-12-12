@@ -58,11 +58,17 @@ krzywych 2D, symulacja na GPU i „Ścieżki”. W projekcie jest zawsze jeden m
       uwzględnieniem grubości ścianek płytki i średnicy narzędzia. Wybór
       narożnika (lewy przód itd.), wymiary płytki zapisane z maszyną, jak
       grubość płytki sondy Z.
-- [ ] Oprawki dla wrzecion (pomysł użytkownika, 2026-12-12; zakres do
-      ustalenia): oprawka / tulejka zaciskowa wrzeciona (np. ER11, ER16,
-      ER20) zapisana przy maszynie — jakie średnice chwytu narzędzi pasują,
-      wymiary oprawki do sprawdzania kolizji z materiałem i modelem 3D
-      (dziś sprawdzany jest tylko chwyt narzędzia), wysięg narzędzia.
+- [ ] Oprawki z uchwytem (nakrętką) dla wrzecion (pomysł użytkownika,
+      2026-12-12): oprawka jest dużo szersza i grubsza niż frez, więc przy
+      głębszym frezowaniu — także 2.5D: głębokie kieszenie, profile przy
+      ścianach, duże pochylenia — może zahaczyć o materiał nad frezem, gdy
+      wysięg narzędzia jest za krótki. Do zrobienia: wymiary oprawki
+      (średnica, wysokość nakrętki / stożka, np. ER11, ER16, ER20) zapisane
+      przy maszynie albo wrzecionie, wysięg narzędzia z oprawki; sprawdzanie
+      kolizji oprawki z półfabrykatem w operacjach 2.5D i z modelem w 3D
+      (dziś sprawdzany jest tylko chwyt narzędzia w 3D) — ostrzeżenie przy
+      operacji z głębokością, na której oprawka dotknęłaby materiału, i
+      widok oprawki w symulacji.
 
 
 **Paczki i program**
