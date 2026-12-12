@@ -3098,6 +3098,7 @@ impl eframe::App for CamApp {
             let stock = self.doc.stock_box().map(|b| (b, self.doc.stock.thickness));
             let id = self.machine().id;
             let mut save = false;
+            self.control.tool_stickouts = self.tools.tools.iter().map(|t| (t.number, t.stickout)).collect();
             match self.machines.machines.iter_mut().find(|m| m.id == id) {
                 Some(m) => save = self.control.ui(ui, m, stock),
                 None => {

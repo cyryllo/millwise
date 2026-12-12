@@ -15,7 +15,7 @@ const PLANNER: usize = 15;
 const RX: usize = 128;
 /// Domyślne pole robocze (bazowanie w prawym tylnym górnym rogu: 0,0,0, jak w GRBL).
 const TRAVEL: [f64; 3] = [600.0, 400.0, 80.0];
-/// Wysokość płytki sondy w układzie maszyny.
+/// Domyślna wysokość płytki sondy w układzie maszyny (bez `travel=` / `plate=` w adresie).
 const PLATE_Z: f64 = -32.417;
 const RAPID: f64 = 5000.0;
 
@@ -81,6 +81,9 @@ pub struct SimController {
     /// (`travel=X,Y,Z&home=fl` — jak FluidNC bazujący w lewym przednim rogu: X, Y od 0 w górę).
     lo: [f64; 3],
     hi: [f64; 3],
+    /// Góra płytki sondy w układzie maszyny: płytka leży na materiale
+    /// (góra materiału = zero Z przedmiotu po włączeniu, 50 mm pod górą osi Z).
+    plate_z: f64,
 }
 
 fn fmt3(v: [f64; 3]) -> String {
@@ -119,6 +122,7 @@ impl SimController {
             boot_until: None,
             lo: [-TRAVEL[0], -TRAVEL[1], -TRAVEL[2]],
             hi: [0.0; 3],
+            plate_z: PLATE_Z,
         };
         s.place();
         s.welcome();
@@ -148,7 +152,8 @@ impl SimController {
 
     /// Adres `sim:grbl` / `sim:fluidnc`, opcjonalnie `?speed=50&unlocked=1`
     /// (`unlocked` — start bez alarmu, jak maszyna bez bazowania) i
-    /// `travel=600,400,80&home=fl` (pole robocze i narożnik bazowania maszyny).
+    /// `travel=600,400,80&home=fl` (pole robocze i narożnik bazowania maszyny),
+    /// `plate=20` (płytka sondy tej grubości leży na materiale).
     pub fn from_address(addr: &str) -> Option<Self> {
         let rest = addr.strip_prefix("sim:")?;
         let (kind, query) = rest.split_once('?').unwrap_or((rest, ""));
@@ -177,7 +182,12 @@ impl SimController {
             let v: Vec<f64> = t.split(',').filter_map(|x| x.trim().parse().ok()).collect();
             if v.len() == 3 {
                 s.set_travel([v[0], v[1], v[2]], opt("home").unwrap_or("br"));
+                s.plate_z = s.wco[2] + 20.0;
             }
+        }
+        // płytka sondy o tej grubości na materiale (góra materiału = zero Z po włączeniu)
+        if let Some(t) = opt("plate").and_then(|v| v.parse::<f64>().ok()) {
+            s.plate_z = s.wco[2] + t.max(0.0);
         }
         s.out.clear();
         match opt("boot").and_then(|v| v.parse::<u64>().ok()) {
@@ -481,8 +491,8 @@ impl SimController {
             if self.feed <= 0.0 {
                 return Err(22);
             }
-            let hit = target[2] <= PLATE_Z;
-            let end = if hit { [target[0], target[1], PLATE_Z] } else { target };
+            let hit = target[2] <= self.plate_z;
+            let end = if hit { [target[0], target[1], self.plate_z] } else { target };
             self.planner.push_back(Motion { start, target: end, feed: self.feed, rapid: false, jog: false, probe: Some(hit), done: 0.0 });
             return Ok(());
         }
@@ -545,7 +555,7 @@ impl SimController {
                 let w = self.wco;
                 self.say(&format!("[G54:{}]", fmt3(w)));
                 self.say("[G28:0.000,0.000,0.000]");
-                self.say(&format!("[PRB:0.000,0.000,{:.3}:0]", PLATE_Z));
+                self.say(&format!("[PRB:0.000,0.000,{:.3}:0]", self.plate_z));
                 Ok(())
             }
             "$" => {
@@ -750,5 +760,8 @@ mod tests {
         // prawy przedni: X na minusie, Y na plusie
         let s = SimController::from_address("sim:grbl?travel=300,180,45&home=fr").unwrap();
         assert_eq!((s.lo, s.hi), ([-300.0, 0.0, -45.0], [0.0, 180.0, 0.0]));
+        // płytka 15 mm na materiale: góra materiału = zero Z po włączeniu
+        let s = SimController::from_address("sim:fluidnc?travel=495,300,90&home=fl&plate=15").unwrap();
+        assert_eq!((s.wco[2], s.plate_z), (-50.0, -35.0));
     }
 }

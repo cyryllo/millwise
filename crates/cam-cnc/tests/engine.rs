@@ -252,7 +252,7 @@ fn jog_cancel_stops_continuous_jog_at_once() {
 }
 
 fn probe_params(max_travel: f64) -> ProbeParams {
-    ProbeParams { max_travel, feed: 200.0, slow_feed: 50.0, plate: 20.0, set_zero: Some(1), retract: 5.0 }
+    ProbeParams { max_travel, feed: 200.0, slow_feed: 50.0, plate: 20.0, set_zero: Some(1), retract: 5.0, backoff: 2.0, approach: None }
 }
 
 #[test]
@@ -266,6 +266,28 @@ fn probe_sets_zero_on_the_surface_under_the_plate() {
     // płytka 20 mm, odjazd 5 mm: narzędzie 25 mm nad powierzchnią
     assert!(run_until(&mut e, &mut log, 5.0, |e, _| e.status().state == MachineState::Idle
         && e.status().wpos.is_some_and(|w| (w[2] - 25.0).abs() < 1e-6)), "{:?}", e.status().wpos);
+}
+
+#[test]
+fn probe_after_a_fast_approach_above_the_plate_on_the_material() {
+    // FluidNC bazujący w lewym przednim rogu, płytka 20 mm na materiale (Z0 przedmiotu)
+    let (mut e, mut log) = ready("sim:fluidnc?speed=50&travel=495,300,90&home=fl&plate=20", true);
+    assert!(run_until(&mut e, &mut log, 2.0, |e, _| e.status().wpos.is_some()));
+    // szybko do Z 30 (10 mm nad płytką), potem szukanie najwyżej 15 mm — płytka jest w zasięgu
+    let p = ProbeParams { approach: Some(30.0), ..probe_params(15.0) };
+    e.handle(Request::ProbeZ(p));
+    assert!(run_until(&mut e, &mut log, 10.0, |_, log| log.iter().any(|ev| matches!(ev, Event::ProbeResult { .. }))));
+    let Some(Event::ProbeResult { result }) = log.iter().find(|ev| matches!(ev, Event::ProbeResult { .. })) else { unreachable!() };
+    let ProbeResult::Touched { z, .. } = result else { panic!("{result:?}") };
+    // góra materiału: Z maszyny −50 (90 − 40), płytka 20 mm wyżej
+    assert!((z - -30.0).abs() < 1e-9, "{z}");
+    assert!(run_until(&mut e, &mut log, 5.0, |e, _| e.status().state == MachineState::Idle
+        && e.status().wpos.is_some_and(|w| (w[2] - 25.0).abs() < 1e-6)), "{:?}", e.status().wpos);
+    // bez dojazdu te same 15 mm nie sięgają płytki (start 5 mm pod górą osi)
+    let (mut e, mut log) = ready("sim:fluidnc?speed=50&travel=495,300,90&home=fl&plate=20", true);
+    e.handle(Request::ProbeZ(probe_params(15.0)));
+    assert!(run_until(&mut e, &mut log, 10.0, |_, log| log.iter().any(|ev| matches!(ev, Event::ProbeResult { .. }))));
+    assert!(log.iter().any(|ev| matches!(ev, Event::ProbeResult { result: ProbeResult::Missed })));
 }
 
 #[test]

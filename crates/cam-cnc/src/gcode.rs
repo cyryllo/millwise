@@ -281,17 +281,22 @@ pub fn parse(lines: &[String], rapid: f64) -> Parsed {
 
 /// Numer narzędzia i opis z ostatniego komentarza z narzędziem przed linią `from`.
 pub fn tool_before(lines: &[String], from: usize) -> Option<(u32, String)> {
-    for raw in lines[..from.min(lines.len())].iter().rev() {
+    tool_line_before(lines, from).map(|(_, t, c)| (t, c))
+}
+
+/// Jak `tool_before`, z numerem linii, w której jest narzędzie.
+pub fn tool_line_before(lines: &[String], from: usize) -> Option<(usize, u32, String)> {
+    for (i, raw) in lines[..from.min(lines.len())].iter().enumerate().rev() {
         if let Some(clean) = grbl::clean_line(raw) {
             if let Some(t) = grbl::tool_number(&clean) {
-                return Some((t, grbl::comment_text(raw).unwrap_or_default()));
+                return Some((i, t, grbl::comment_text(raw).unwrap_or_default()));
             }
         }
         if let Some(c) = grbl::comment_text(raw) {
             // „Zaloz narzedzie T1: …”, „Zmien narzedzie na T2: …” (komentarze nagłówka z D= pomijamy)
             if !c.contains("D=") {
                 if let Some(t) = grbl::tool_number(&c) {
-                    return Some((t, c));
+                    return Some((i, t, c));
                 }
             }
         }

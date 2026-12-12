@@ -470,7 +470,14 @@ Ustawienia programu… → Moduły → Sterowanie maszyną** i pojawi się zakł
   też strzałki i PgUp/PgDn.
 - **Zero i sonda**: X0, Y0, Z0, Zero XY / XYZ (z **Cofnij**), Idź do X0 Y0,
   bazowanie, odblokowanie po alarmie (z jego przyczyną), **Sonda Z** z
-  płytką — dwa dotknięcia, zero z punktu styku.
+  płytką — szukanie posuwem szukania, cofnięcie i drugie, wolne dotknięcie;
+  zero z punktu styku. Grubość płytki, maks. zjazd przy szukaniu (przycinany
+  do tego, co zostało do dołu osi Z), oba posuwy, cofnięcie i odjazd
+  ustawiasz przy maszynie (**Wrzeciono i narzędzia → Sonda Z**). Przy
+  zmianie narzędzia w programie sonda najpierw zjeżdża szybko (G0) do
+  wysokości płytki + 10 mm + o ile nowy frez jest dłuższy od starego (z
+  wysięgu z oprawki; bez niego zapas 20 mm), więc wolne szukanie jest
+  krótkie.
 - **Wrzeciono i chłodzenie** oraz **korekty** posuwu, obrotów i ruchów
   szybkich w trakcie pracy. Wrzeciono z własnym pokrętłem obrotów (np.
   Kress) włączane przekaźnikiem ma tylko Włącz i Wyłącz — rodzaj ustawisz w

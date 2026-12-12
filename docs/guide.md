@@ -469,7 +469,14 @@ are large, so it also works on a touch screen.
   when you let go. Arrow keys and PgUp/PgDn work too.
 - **Zero and probe**: X0, Y0, Z0, Zero XY / XYZ (with **Undo**), Go to X0
   Y0, homing, unlocking after an alarm (with its reason), **Probe Z** with a
-  plate — two touches, the zero set from the contact point.
+  plate — a search at the search feed, a back-off and a second, slow touch;
+  the zero is set from the contact point. The plate thickness, the max.
+  search travel (cut to what is left of the Z axis), both feeds, the
+  back-off and the retract are set per machine (**Spindle and tools → Z
+  probe**). At a tool change in a program the probe first moves fast (G0)
+  down to the plate + 10 mm + how much longer the new cutter is than the old
+  one (from the stick-out from holder; without it a 20 mm allowance), so the
+  slow search is short.
 - **Spindle and coolant**, and feed, spindle and rapid **overrides** while
   the program runs. A spindle with its own speed dial (e.g. Kress) switched
   by a relay has only On and Off — set the type in the machine settings.

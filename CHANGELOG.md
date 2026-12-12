@@ -22,6 +22,22 @@ Version numbers:
   length**: with it Millwise knows how far the cutter can stick out at most
   (some shank has to stay in the collet) and says when an operation needs a
   longer cutter.
+- **Z probe settings per machine** (**Spindle and tools → Z probe**): plate
+  thickness, max. search travel, search and fine feed, back-off and retract.
+  The probe dialog starts from them.
+- **Fast approach before probing:** at a tool change in a program the probe
+  first moves fast (G0) to 10 mm above the plate plus how much longer the new
+  cutter is than the old one (from the stick-out from holder; without it a
+  20 mm allowance), then searches. Outside a program it can be switched on
+  when Z zero is already on the material.
+
+### Changed
+
+- The probe search travel is cut to what is left to the bottom of the Z axis,
+  so the controller does not reject the probe; the default travel is 80 mm
+  (was 25 mm, too short from a high tool change position).
+- The simulated machine uses the work area, homing corner and probe plate of
+  the machine settings: the plate lies on the material.
 
 ## 0.9.5 (2026-12-12)
 

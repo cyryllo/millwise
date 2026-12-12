@@ -59,12 +59,29 @@ struct ProbeForm {
     plate: f64,
     max_travel: f64,
     feed: f64,
+    slow_feed: f64,
     set_zero: bool,
+    /// Szybki dojazd (G0) nad płytkę przed szukaniem — tylko gdy zero Z leży na materiale.
+    approach: bool,
+    /// Zmiana narzędzia w programie: (stare narzędzie, nowe narzędzie).
+    tools: Option<(Option<u32>, u32)>,
     /// Pomiar trwa (wysłany, czekamy na wynik).
     running: bool,
     result: Option<ProbeResult>,
-    /// Ostatni wysłany pomiar: płytka i odjazd (do opisu wyniku).
+    /// Ostatni wysłany pomiar: płytka, zjazd przy szukaniu i odjazd (do opisu wyniku).
     used_plate: f64,
+    used_travel: f64,
+    used_retract: f64,
+}
+
+/// Plan pomiaru sondą: szybki dojazd (Z w układzie przedmiotu i opis) i zjazd przy szukaniu.
+struct ProbePlan {
+    approach: Option<(f64, String)>,
+    /// Opis, gdy dojazd jest włączony, ale niepotrzebny albo niemożliwy.
+    note: Option<String>,
+    max_travel: f64,
+    /// Zjazd przycięty do tego, co zostało do dołu osi Z.
+    clamped: bool,
 }
 
 /// Wysokość przycisku pod palec.
@@ -108,6 +125,8 @@ pub struct ControlTab {
     held_now: Option<[f64; 3]>,
     dialog: Option<Dialog>,
     probe: ProbeForm,
+    /// Wysięg z oprawki narzędzi z biblioteki: numer T → mm (do szybkiego dojazdu sondy).
+    pub tool_stickouts: std::collections::HashMap<u32, f64>,
     /// Bazowanie: 0 = wszystkie osie, 1 = Z, 2 = X, 3 = Y (tylko FluidNC).
     home_axes: usize,
     /// „Idź do X0 Y0”: zjedź na koniec do Z0.
@@ -347,8 +366,9 @@ pub fn touch_macro_button(ui: &mut egui::Ui, icon: &str, text: &str, enabled: bo
     .inner
 }
 
-/// Adres połączenia: port maszyny; symulowana maszyna dostaje pole robocze i
-/// narożnik bazowania z ustawień maszyny (żeby pole na widoku zgadzało się z ustawieniami).
+/// Adres połączenia: port maszyny; symulowana maszyna dostaje pole robocze,
+/// narożnik bazowania i grubość płytki sondy z ustawień maszyny (żeby widok i pomiar
+/// sondą zgadzały się z ustawieniami — płytka leży na materiale).
 fn sim_address(m: &Machine) -> String {
     if !m.port.starts_with("sim:") || m.port.contains("travel=") {
         return m.port.clone();
@@ -360,7 +380,8 @@ fn sim_address(m: &Machine) -> String {
         HomeCorner::BackRight => "br",
     };
     let sep = if m.port.contains('?') { '&' } else { '?' };
-    format!("{}{sep}travel={},{},{}&home={home}", m.port, m.travel_x, m.travel_y, m.travel_z)
+    let plate = if m.probe_plate > 0.0 { m.probe_plate } else { 20.0 };
+    format!("{}{sep}travel={},{},{}&home={home}&plate={plate}", m.port, m.travel_x, m.travel_y, m.travel_z)
 }
 
 /// Krótka nazwa portu do pokazania: `/dev/ttyUSB0`; stała nazwa z by-id tylko wtedy,
@@ -400,7 +421,21 @@ impl ControlTab {
             held_sent: Instant::now(),
             held_now: None,
             dialog: None,
-            probe: ProbeForm { plate: 0.0, max_travel: 25.0, feed: 100.0, set_zero: true, running: false, result: None, used_plate: 0.0 },
+            probe: ProbeForm {
+                plate: 0.0,
+                max_travel: 80.0,
+                feed: 200.0,
+                slow_feed: 25.0,
+                set_zero: true,
+                approach: false,
+                tools: None,
+                running: false,
+                result: None,
+                used_plate: 0.0,
+                used_travel: 0.0,
+                used_retract: 5.0,
+            },
+            tool_stickouts: std::collections::HashMap::new(),
             home_axes: 0,
             goto_z0: false,
             undo: None,
@@ -578,8 +613,10 @@ impl ControlTab {
             return;
         }
         self.dialog = match name {
-            "probe" => {
+            "probe" | "probefast" => {
                 self.probe.plate = 20.0;
+                self.probe.approach = name == "probefast";
+                self.probe.tools = (name == "probefast").then_some((Some(1), 2));
                 Some(Dialog::Probe)
             }
             "home" => Some(Dialog::Home),
@@ -666,7 +703,7 @@ impl ControlTab {
             let rect = ui.available_rect_before_wrap();
             self.work_view(ui, rect, m, stock, prog);
         });
-        self.pause_box(&ctx);
+        self.pause_box(&ctx, m);
         self.job_keys(&ctx);
         changed |= self.ports_window(&ctx, m);
         self.perm_window(&ctx);
@@ -1720,10 +1757,7 @@ impl ControlTab {
         }
         if let Some(d) = open {
             if d == Dialog::Probe {
-                if self.probe.plate <= 0.0 {
-                    self.probe.plate = if m.probe_plate > 0.0 { m.probe_plate } else { 20.0 };
-                }
-                self.probe.result = None;
+                self.open_probe(m, None);
             }
             self.dialog = Some(d);
         }
@@ -2218,6 +2252,69 @@ impl ControlTab {
         }
     }
 
+    /// Otwiera pomiar sondą z ustawieniami maszyny. `pause` — program stoi na zmianie
+    /// narzędzia: zero Z leży na materiale, więc szybki dojazd jest włączony.
+    pub(super) fn open_probe(&mut self, m: &Machine, pause: Option<&PauseInfo>) {
+        let p = &mut self.probe;
+        p.plate = if m.probe_plate > 0.0 { m.probe_plate } else { 20.0 };
+        p.max_travel = m.probe_max_travel.max(5.0);
+        p.feed = m.probe_feed.max(10.0);
+        p.slow_feed = m.probe_slow_feed.max(5.0);
+        p.result = None;
+        p.approach = pause.is_some();
+        p.tools = None;
+        if let (Some(info), Some((_, lines))) = (pause, &self.snap.program) {
+            // nowe narzędzie: z linii pauzy albo komentarza nad nią; stare — poprzednie w programie
+            if let Some((at, new, _)) = cam_cnc::gcode::tool_line_before(lines, info.line + 1) {
+                let old = cam_cnc::gcode::tool_line_before(lines, at).map(|(_, t, _)| t);
+                self.probe.tools = Some((old, info.tool.unwrap_or(new)));
+            } else if let Some(t) = info.tool {
+                self.probe.tools = Some((None, t));
+            }
+        }
+        self.dialog = Some(Dialog::Probe);
+    }
+
+    /// Szybki dojazd i zjazd przy szukaniu dla bieżącego położenia maszyny.
+    fn probe_plan(&self, m: &Machine) -> ProbePlan {
+        let st = &self.snap.status;
+        let p = &self.probe;
+        let mut plan = ProbePlan { approach: None, note: None, max_travel: p.max_travel, clamped: false };
+        let mut start_mpos = st.mpos.map(|v| v[2]);
+        if p.approach {
+            let stick = |t: u32| self.tool_stickouts.get(&t).copied().filter(|&s| s > 0.0);
+            let allow = m.probe_length_allowance.max(0.0);
+            let (extra, why) = match p.tools {
+                Some((Some(old), new)) => match (stick(old), stick(new)) {
+                    (Some(so), Some(sn)) if sn > so => (sn - so, tr!("T{} dłuższy od T{} o {} mm", new, old, num(sn - so))),
+                    (Some(_), Some(_)) => (0.0, tr!("T{} nie dłuższy od T{}", new, old)),
+                    _ => (allow, tr!("zapas {} mm — brak wysięgu T{} albo T{}", num(allow), old, new)),
+                },
+                _ => (allow, tr!("zapas {} mm na inną długość freza", num(allow))),
+            };
+            let clear = m.probe_fast_clearance.max(1.0);
+            let target = p.plate + clear + extra;
+            match st.wpos {
+                Some(w) if w[2] > target + 0.5 => {
+                    let how = tr!("płytka {} + {} + {}", num(p.plate), num(clear), why);
+                    start_mpos = start_mpos.map(|z| z - (w[2] - target));
+                    plan.approach = Some((target, how));
+                }
+                Some(w) => plan.note = Some(tr!("Frez jest już nisko (Z {}) — bez szybkiego dojazdu.", num(w[2]))),
+                None => plan.note = Some(tr!("Nieznane położenie — bez szybkiego dojazdu.").into()),
+            }
+        }
+        // GRBL / FluidNC: Z maszyny 0 u góry, w dół na minus — dalej niż do dołu osi się nie da
+        if let Some(z) = start_mpos.filter(|&z| z <= 0.5 && m.travel_z > 0.0) {
+            let avail = (z + m.travel_z - 0.5).max(1.0);
+            if avail < plan.max_travel {
+                plan.max_travel = avail;
+                plan.clamped = true;
+            }
+        }
+        plan
+    }
+
     fn probe_ui(&mut self, ui: &mut egui::Ui, m: &Machine, close: &mut bool, send: &mut Vec<String>, req: &mut Option<Request>) {
         let st = self.snap.status.clone();
         if self.probe.running {
@@ -2228,7 +2325,7 @@ impl ControlTab {
                 ui.add_space(8.0);
                 ui.spinner();
                 ui.add_space(8.0);
-                ui.label(RichText::new(tr!("Szybki pomiar, cofnięcie o 2 mm i drugi, wolny pomiar.")).small().color(ui_kit::LABEL));
+                ui.label(RichText::new(tr!("Szybki pomiar, cofnięcie o {} mm i drugi, wolny pomiar.", num(m.probe_backoff))).small().color(ui_kit::LABEL));
                 ui.add_space(12.0);
                 if touch_button(ui, tr!("Przerwij"), Some(RED), true, 200.0, TOUCH_BIG).clicked() {
                     *req = Some(Request::Stop);
@@ -2257,7 +2354,7 @@ impl ControlTab {
                         ui.label(RichText::new(format!("{spread:.3} mm")).monospace().strong());
                         ui.end_row();
                         ui.label(RichText::new(tr!("Narzędzie teraz")).color(ui_kit::LABEL));
-                        ui.label(RichText::new(tr!("5 mm nad płytką")).strong());
+                        ui.label(RichText::new(tr!("{} mm nad płytką", num(self.probe.used_retract))).strong());
                         ui.end_row();
                     });
                     if spread > 0.05 {
@@ -2271,7 +2368,7 @@ impl ControlTab {
                 }
                 other => {
                     let text = match other {
-                        ProbeResult::Missed => tr!("Sonda nie dotknęła płytki na drodze {} mm. Maszyna jest w alarmie — odblokuj ją i sprawdź przewód sondy.", num(self.probe.max_travel)),
+                        ProbeResult::Missed => tr!("Sonda nie dotknęła płytki na drodze {} mm. Maszyna jest w alarmie — odblokuj ją i sprawdź przewód sondy. Płytka dalej niż ta droga? Opuść frez bliżej płytki albo zwiększ maks. zjazd.", num(self.probe.used_travel)),
                         ProbeResult::Failed { code } => tr!("Sterownik odrzucił pomiar (error:{}). Czy sonda nie była zwarta przed startem?", code),
                         _ => tr!("Pomiar przerwany.").into(),
                     };
@@ -2327,9 +2424,23 @@ impl ControlTab {
         });
         ui.add_space(6.0);
         pm_row(ui, tr!("Grubość płytki"), &mut self.probe.plate, 0.1, 0.0..=100.0, "mm", tr!("z ustawień maszyny"));
-        pm_row(ui, tr!("Maks. zjazd w dół"), &mut self.probe.max_travel, 5.0, 5.0..=150.0, "mm", tr!("dalej — przerwie z błędem"));
-        let slow = tr!("drugi, dokładny: {}", num((self.probe.feed / 4.0).max(10.0)));
-        pm_row(ui, tr!("Posuw szukania"), &mut self.probe.feed, 25.0, 25.0..=500.0, "mm/min", &slow);
+        pm_row(ui, tr!("Maks. zjazd w dół"), &mut self.probe.max_travel, 5.0, 5.0..=300.0, "mm", tr!("dalej — przerwie z błędem"));
+        pm_row(ui, tr!("Posuw szukania"), &mut self.probe.feed, 25.0, 10.0..=2000.0, "mm/min", tr!("pierwszy pomiar"));
+        pm_row(ui, tr!("Posuw dokładny"), &mut self.probe.slow_feed, 5.0, 5.0..=500.0, "mm/min", tr!("drugi pomiar"));
+        ui.horizontal(|ui| {
+            ui.add_space(4.0);
+            ui.checkbox(&mut self.probe.approach, RichText::new(tr!("Najpierw szybko (G0) nad płytkę")).size(15.0));
+        });
+        let plan = self.probe_plan(m);
+        let plan_text = match (&plan.approach, &plan.note) {
+            (Some((z, how)), _) => tr!("Szybko do Z {} ({}), potem szukanie do {} mm niżej.", num(*z), how, num(plan.max_travel)),
+            (None, Some(n)) => n.clone(),
+            (None, None) => tr!("Włącz, gdy zero Z leży już na materiale (np. przy zmianie narzędzia). Bez tego szukanie od razu, do {} mm w dół.", num(plan.max_travel)),
+        };
+        ui.label(RichText::new(plan_text).color(if plan.approach.is_some() { Color32::from_rgb(169, 226, 187) } else { ui_kit::LABEL }));
+        if plan.clamped {
+            ui.label(RichText::new(tr!("Zjazd przycięty do {} mm — tyle zostało do dołu osi Z.", num(plan.max_travel))).small().color(AMBER));
+        }
         ui.horizontal(|ui| {
             ui.add_sized([190.0, TOUCH], egui::Label::new(RichText::new(tr!("Po pomiarze")).size(15.0)));
             let opts = [tr!("Ustaw Z0 na materiale").to_string(), tr!("Tylko zmierz (bez zmiany zera)").into()];
@@ -2347,14 +2458,18 @@ impl ControlTab {
                 {
                     let p = &self.probe;
                     *req = Some(Request::ProbeZ(ProbeParams {
-                        max_travel: p.max_travel,
+                        max_travel: plan.max_travel,
                         feed: p.feed,
-                        slow_feed: (p.feed / 4.0).max(10.0),
+                        slow_feed: p.slow_feed,
                         plate: p.plate,
                         set_zero: p.set_zero.then(|| wcs_p(m)),
-                        retract: 5.0,
+                        retract: m.probe_retract.max(0.0),
+                        backoff: m.probe_backoff.max(0.5),
+                        approach: plan.approach.as_ref().map(|a| a.0),
                     }));
                     self.probe.used_plate = p.plate;
+                    self.probe.used_travel = plan.max_travel;
+                    self.probe.used_retract = m.probe_retract.max(0.0);
                     self.probe.running = true;
                 }
                 if touch_button(ui, tr!("Anuluj"), None, true, 120.0, TOUCH).clicked() {
@@ -2463,7 +2578,7 @@ mod tests {
         assert!(wait(&mut tab, 2.0, |t| (wpos(t)[0] - before[0]).abs() < 1e-3 && (wpos(t)[1] - before[1]).abs() < 1e-3), "{:?} != {before:?}", wpos(&tab));
 
         // sonda: zero Z na powierzchni pod płytką 20 mm, potem 5 mm w górę
-        let req = Request::ProbeZ(ProbeParams { max_travel: 40.0, feed: 600.0, slow_feed: 150.0, plate: 20.0, set_zero: Some(1), retract: 5.0 });
+        let req = Request::ProbeZ(ProbeParams { max_travel: 40.0, feed: 600.0, slow_feed: 150.0, plate: 20.0, set_zero: Some(1), retract: 5.0, backoff: 2.0, approach: None });
         tab.send(&ctx, req);
         assert!(wait(&mut tab, 15.0, |t| t.probe.result.is_some()));
         assert!(matches!(tab.probe.result, Some(ProbeResult::Touched { zero_set: true, .. })), "{:?}", tab.probe.result);

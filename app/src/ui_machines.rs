@@ -370,10 +370,20 @@ fn spindle(ui: &mut egui::Ui, m: &mut Machine) -> bool {
     ui.strong(tr!("Wyposażenie"));
     ch |= ui.checkbox(&mut m.coolant_mist, tr!("Chłodzenie mgłą (M7)")).changed();
     ch |= ui.checkbox(&mut m.coolant_flood, tr!("Chłodzenie / odciąg (M8)")).changed();
-    ui.horizontal(|ui| {
-        ch |= ui.checkbox(&mut m.probe, tr!("Sonda Z, grubość płytki")).changed();
-        ch |= ui.add_enabled(m.probe, egui::DragValue::new(&mut m.probe_plate).range(0.0..=100.0).speed(0.1).suffix(" mm")).changed();
-    });
+    ch |= ui.checkbox(&mut m.probe, tr!("Sonda Z (płytka)")).changed();
+    if m.probe {
+        egui::Grid::new("m_probe").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
+            ch |= num(ui, tr!("Grubość płytki"), &mut m.probe_plate, 0.0..=100.0, 0.1, " mm");
+            ch |= num(ui, tr!("Szybki dojazd: nad płytką"), &mut m.probe_fast_clearance, 2.0..=100.0, 0.5, " mm");
+            ch |= num(ui, tr!("Zapas, gdy wysięg nieznany"), &mut m.probe_length_allowance, 0.0..=200.0, 0.5, " mm");
+            ch |= num(ui, tr!("Maks. zjazd przy szukaniu"), &mut m.probe_max_travel, 5.0..=300.0, 1.0, " mm");
+            ch |= num(ui, tr!("Posuw szukania"), &mut m.probe_feed, 10.0..=2000.0, 5.0, " mm/min");
+            ch |= num(ui, tr!("Cofnięcie przed dokładnym"), &mut m.probe_backoff, 0.5..=10.0, 0.1, " mm");
+            ch |= num(ui, tr!("Posuw dokładny"), &mut m.probe_slow_feed, 5.0..=500.0, 1.0, " mm/min");
+            ch |= num(ui, tr!("Odjazd po pomiarze"), &mut m.probe_retract, 0.0..=50.0, 0.5, " mm");
+        });
+        ui.label(egui::RichText::new(tr!("Przy zmianie narzędzia w programie sonda najpierw zjeżdża szybko (G0) do wysokości: grubość płytki + dojazd + o ile nowy frez jest dłuższy od starego (z wysięgu z oprawki; gdy go nie ma — zapas). Potem szuka płytki posuwem szukania, cofa się i mierzy drugi raz wolno.")).small().weak());
+    }
     ch
 }
 

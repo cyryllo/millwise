@@ -197,6 +197,16 @@ pub struct ProbeParams {
     pub set_zero: Option<u8>,
     /// Odjazd w górę po pomiarze [mm].
     pub retract: f64,
+    /// Cofnięcie przed drugim, dokładnym pomiarem [mm].
+    #[serde(default = "default_backoff")]
+    pub backoff: f64,
+    /// Szybki dojazd (G0) przed pomiarem do tego Z w układzie przedmiotu; `None` = od razu szukaj.
+    #[serde(default)]
+    pub approach: Option<f64>,
+}
+
+fn default_backoff() -> f64 {
+    2.0
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

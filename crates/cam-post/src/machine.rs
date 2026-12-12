@@ -201,6 +201,20 @@ pub struct Machine {
     pub coolant_flood: bool,
     pub probe: bool,
     pub probe_plate: f64,
+    /// Sonda Z — szybki dojazd (G0) przed pomiarem: na tyle mm nad płytką [mm].
+    pub probe_fast_clearance: f64,
+    /// Zapas na inną długość freza, gdy wysięg starego albo nowego nie jest znany [mm].
+    pub probe_length_allowance: f64,
+    /// Najdalszy zjazd przy szukaniu płytki [mm].
+    pub probe_max_travel: f64,
+    /// Posuw szukania (pierwszy, szybszy pomiar) [mm/min].
+    pub probe_feed: f64,
+    /// Cofnięcie przed drugim, dokładnym pomiarem [mm].
+    pub probe_backoff: f64,
+    /// Posuw dokładnego pomiaru [mm/min].
+    pub probe_slow_feed: f64,
+    /// Odjazd w górę po pomiarze [mm].
+    pub probe_retract: f64,
     // --- G-code ---
     pub decimals: usize,
     pub arcs: bool,
@@ -278,6 +292,13 @@ impl Default for Machine {
             coolant_flood: false,
             probe: false,
             probe_plate: 20.0,
+            probe_fast_clearance: 10.0,
+            probe_length_allowance: 20.0,
+            probe_max_travel: 80.0,
+            probe_feed: 200.0,
+            probe_backoff: 2.0,
+            probe_slow_feed: 25.0,
+            probe_retract: 5.0,
             decimals: 3,
             arcs: true,
             line_numbers: false,

@@ -569,7 +569,7 @@ impl ControlTab {
     }
 
     /// Ramka pauzy programu (ręczna zmiana narzędzia).
-    pub(super) fn pause_box(&mut self, ctx: &egui::Context) {
+    pub(super) fn pause_box(&mut self, ctx: &egui::Context, m: &Machine) {
         let Some(JobState::Paused(info)) = self.job_state() else { return };
         if matches!(self.dialog, Some(Dialog::Probe)) {
             return; // okno sondy przykrywa — wraca po jego zamknięciu
@@ -614,8 +614,7 @@ impl ControlTab {
                 });
             });
         if probe {
-            self.probe.result = None;
-            self.dialog = Some(Dialog::Probe);
+            self.open_probe(m, Some(&info));
         }
         if resume {
             self.send(ctx, Request::Resume);

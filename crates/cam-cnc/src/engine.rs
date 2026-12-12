@@ -384,6 +384,9 @@ impl Engine {
                 } else if !self.status.state.is_idle() || self.probe.is_some() {
                     self.refuse(Refusal::NotIdle);
                 } else {
+                    if let Some(z) = p.approach {
+                        self.manual.push_back(format!("G90G0Z{}", num(z)));
+                    }
                     self.manual.push_back(format!("G91G38.2Z-{}F{}", num(p.max_travel), num(p.feed)));
                     self.probe = Some(ProbeRun { p, step: 1, first: 0.0 });
                 }
@@ -729,8 +732,9 @@ impl Engine {
             run.first = pos[2];
             run.step = 2;
             let slow = run.p.slow_feed;
-            self.manual.push_back(format!("G0Z{}", num(PROBE_BACKOFF)));
-            self.manual.push_back(format!("G38.2Z-{}F{}", num(PROBE_BACKOFF + 1.0), num(slow)));
+            let back = if run.p.backoff > 0.0 { run.p.backoff } else { PROBE_BACKOFF };
+            self.manual.push_back(format!("G0Z{}", num(back)));
+            self.manual.push_back(format!("G38.2Z-{}F{}", num(back + 1.0), num(slow)));
             return;
         }
         let run = self.probe.take().unwrap();
