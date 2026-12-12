@@ -18,7 +18,10 @@ Version numbers:
   goes deeper below the top of the material than the stick-out gets a warning
   that the nut may hit the material, also in 2.5D (deep pockets, profiles
   next to walls). The tool drawing and the simulation show the nut. Tools
-  without a stick-out (0) are not checked.
+  without a stick-out (0) are not checked. Tools also get an **overall
+  length**: with it Millwise knows how far the cutter can stick out at most
+  (some shank has to stay in the collet) and says when an operation needs a
+  longer cutter.
 
 ## 0.9.5 (2026-12-12)
 

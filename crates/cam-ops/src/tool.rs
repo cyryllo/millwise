@@ -98,6 +98,8 @@ pub struct Tool {
     pub flute_length: f64,
     pub flutes: u32,
     pub shank_diameter: f64,
+    /// Długość całkowita freza [mm]; 0 = nie podano.
+    pub total_length: f64,
     /// Wysięg z oprawki: ile frez wystaje z nakrętki [mm]; 0 = nie podano
     /// (nie sprawdzamy, czy nakrętka uderzy w materiał).
     pub stickout: f64,
@@ -128,6 +130,7 @@ impl Default for Tool {
             flute_length: 20.0,
             flutes: 2,
             shank_diameter: 6.0,
+            total_length: 0.0,
             stickout: 0.0,
             rpm: 18000.0,
             feed: 1200.0,
@@ -144,6 +147,17 @@ impl Default for Tool {
 impl Tool {
     pub fn radius(&self) -> f64 {
         self.diameter * 0.5
+    }
+
+    /// Ile chwytu musi zostać w tulejce [mm]: 1,5 średnicy chwytu, co najmniej 10 mm.
+    pub fn min_grip(&self) -> f64 {
+        (self.shank_diameter * 1.5).max(10.0)
+    }
+
+    /// Największy rozsądny wysięg z oprawki [mm] (długość całkowita minus chwyt
+    /// w tulejce); `None`, gdy długość całkowita nie jest podana.
+    pub fn max_stickout(&self) -> Option<f64> {
+        (self.total_length > 0.0).then(|| (self.total_length - self.min_grip()).max(0.0))
     }
 
     /// Parametry podstawowe jako zestaw.

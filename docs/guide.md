@@ -383,7 +383,11 @@ ER16, ER20, ER25 (typical standard nut sizes), the Kress / AMB nut (530 FM,
 When an operation goes deeper below the top of the material than the cutter
 sticks out (with 1 mm to spare), the operation gets a warning that the nut
 may hit the material, and the simulation draws the nut above the cutter.
-0 means the stick-out is not checked.
+0 means the stick-out is not checked. Each cutter has its own stick-out. With
+the **overall length** of the cutter (tip to the end of the shank) filled in,
+Millwise also knows how far the cutter can stick out at most — at least
+1.5 × the shank diameter (no less than 10 mm) has to stay in the collet — and
+tells you when an operation needs a longer cutter.
 
 On the first start the library gets a **basic set**: flat, ball and V cutters
 and drills in 3, 4 and 6 mm, an engraving cutter and a tapered ball cutter.

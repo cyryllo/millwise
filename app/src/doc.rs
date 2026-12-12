@@ -1341,12 +1341,23 @@ fn holder_hit_depth(op: &Operation, tool: &cam_ops::Tool, tp: &cam_ops::Toolpath
 
 fn check_machine(op: &Operation, tool: &cam_ops::Tool, tp: &cam_ops::Toolpath, m: &Machine, warnings: &mut Vec<String>) {
     if let Some(depth) = holder_hit_depth(op, tool, tp, m) {
-        warnings.push(tr!(
-            "Frez zejdzie {:.1} mm pod górę materiału, a wystaje z oprawki tylko {:.1} mm — nakrętka może uderzyć w materiał. Wysuń frez co najmniej na {:.0} mm albo obrabiaj płycej.",
-            depth,
-            tool.stickout,
-            (depth + 2.0).ceil()
-        ));
+        let need = (depth + 2.0).ceil();
+        match tool.max_stickout() {
+            // frez za krótki, żeby go tyle wysunąć
+            Some(max) if need > max + 1e-6 => warnings.push(tr!(
+                "Frez zejdzie {:.1} mm pod górę materiału, a wystaje z oprawki tylko {:.1} mm — nakrętka może uderzyć w materiał. Ten frez (długość {:.0} mm) wysuniesz najwyżej na ok. {:.0} mm — użyj dłuższego freza albo obrabiaj płycej.",
+                depth,
+                tool.stickout,
+                tool.total_length,
+                max
+            )),
+            _ => warnings.push(tr!(
+                "Frez zejdzie {:.1} mm pod górę materiału, a wystaje z oprawki tylko {:.1} mm — nakrętka może uderzyć w materiał. Wysuń frez co najmniej na {:.0} mm albo obrabiaj płycej.",
+                depth,
+                tool.stickout,
+                need
+            )),
+        }
     }
     if op.cut.feed > m.max_feed_xy + 1e-6 {
         warnings.push(tr!("Posuw {} mm/min większy niż maks. maszyny ({})", op.cut.feed, m.max_feed_xy));
@@ -1435,6 +1446,15 @@ mod placement_tests {
         assert!(!hits(&mut d, &lib, &m));
         d.ops[0].cut.depth = 19.5;
         assert!(hits(&mut d, &lib, &m));
+        // frez za krótki, żeby go wysunąć na 22 mm: 30 mm - 10 mm w tulejce = 20 mm
+        lib.tools[0].total_length = 30.0;
+        d.regenerate(&lib, Some(&m));
+        let w = &d.op_cache[0].as_ref().unwrap().result.warnings;
+        assert!(w.iter().any(|w| w.contains("dłuższego freza")), "{w:?}");
+        lib.tools[0].total_length = 60.0;
+        d.regenerate(&lib, Some(&m));
+        let w = &d.op_cache[0].as_ref().unwrap().result.warnings;
+        assert!(w.iter().any(|w| w.contains("Wysuń frez co najmniej na 22 mm")), "{w:?}");
         // bez oprawki albo bez podanego wysięgu nic nie sprawdzamy
         m.holder = cam_post::HolderKind::None;
         assert!(!hits(&mut d, &lib, &m));

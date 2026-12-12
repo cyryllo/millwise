@@ -381,7 +381,10 @@ ER25 (typowe wymiary nakrętek standardowych), nakrętka Kress / AMB (530 FM,
 Gdy operacja schodzi pod górę materiału głębiej, niż frez wystaje (z zapasem
 1 mm), operacja dostaje ostrzeżenie, że nakrętka może uderzyć w materiał, a
 symulacja rysuje nakrętkę nad frezem. 0 oznacza, że wysięg nie jest
-sprawdzany.
+sprawdzany. Każdy frez ma swój wysięg. Gdy podasz też **długość całkowitą**
+frezu (od czubka do końca chwytu), Millwise wie, na ile frez da się najwyżej
+wysunąć — w tulejce musi zostać co najmniej 1,5 średnicy chwytu (nie mniej niż
+10 mm) — i podpowie, gdy operacja wymaga dłuższego frezu.
 
 Przy pierwszym uruchomieniu biblioteka dostaje **zestaw podstawowy**: frezy
 płaskie, kulowe, V i wiertła 3, 4 i 6 mm, frez grawerski i kulowy stożkowy.
