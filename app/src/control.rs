@@ -555,6 +555,16 @@ impl ControlTab {
         self.refresh();
         let mut changed = false;
         egui::Panel::left("ctl_left").resizable(false).exact_size(350.0).show(ui, |ui| {
+            // na dole kolumny: powrót do projektu (jak „Zamknij symulację”)
+            let full = ui.available_rect_before_wrap();
+            let rb = egui::Rect::from_min_max(egui::pos2(full.left(), full.bottom() - TOUCH_BIG - 4.0), egui::pos2(full.right(), full.bottom() - 4.0));
+            let back = egui::Button::new(RichText::new(tr!("Wróć do projektu")).strong().color(Color32::WHITE).size(16.0))
+                .fill(Color32::from_rgb(61, 127, 224))
+                .corner_radius(8.0);
+            if ui.put(rb, back).clicked() {
+                self.back = true;
+            }
+            ui.scope_builder(egui::UiBuilder::new().max_rect(egui::Rect::from_min_max(full.min, egui::pos2(full.right(), rb.top() - 8.0))), |ui| {
             egui::ScrollArea::vertical().show(ui, |ui| {
                 ui.add_space(6.0);
                 changed |= self.connection_card(ui, &ctx, m);
@@ -562,6 +572,7 @@ impl ControlTab {
                 self.position_card(ui, &ctx, m);
                 ui.add_space(8.0);
                 self.machine_card(ui, &ctx, m);
+            });
             });
         });
         egui::Panel::right("ctl_right").resizable(false).exact_size(450.0).show(ui, |ui| {
@@ -1158,15 +1169,7 @@ impl ControlTab {
         } else {
             tr!("Widok z góry · układ przedmiotu (zero X0 Y0) · siatka {} mm", format!("{step:.0}"))
         };
-        // powrót do projektu (jak „Zamknij symulację”), opis widoku obok
-        let back = egui::Button::new(RichText::new(tr!("Wróć do projektu")).strong().color(Color32::WHITE).size(15.0))
-            .fill(Color32::from_rgb(61, 127, 224))
-            .corner_radius(8.0);
-        let rb = egui::Rect::from_min_size(rect.left_top() + egui::vec2(10.0, 8.0), egui::vec2(170.0, 44.0));
-        if ui.put(rb, back).clicked() {
-            self.back = true;
-        }
-        painter.text(egui::pos2(rb.right() + 14.0, rb.center().y), egui::Align2::LEFT_CENTER, title, egui::FontId::proportional(12.0), ui_kit::LABEL);
+        painter.text(rect.left_top() + egui::vec2(12.0, 10.0), egui::Align2::LEFT_TOP, title, egui::FontId::proportional(12.0), ui_kit::LABEL);
         painter.text(
             rect.left_bottom() + egui::vec2(12.0, -10.0),
             egui::Align2::LEFT_BOTTOM,
