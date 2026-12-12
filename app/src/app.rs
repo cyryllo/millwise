@@ -2971,8 +2971,13 @@ fn dev_screenshot(ctx: &egui::Context) {
 
 impl eframe::App for CamApp {
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
-        crate::FIRST_FRAME.store(true, std::sync::atomic::Ordering::SeqCst);
+        let first = !crate::FIRST_FRAME.swap(true, std::sync::atomic::Ordering::SeqCst);
         let ctx = ui.ctx().clone();
+        // okno zawsze zmaksymalizowane: pod Waylandem (KDE) samo `with_maximized` przy
+        // tworzeniu okna bywa pomijane, więc jeszcze raz po pierwszej klatce
+        if first && std::env::var_os("MILLWISE_SCREENSHOT").is_none() {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(true));
+        }
         dev_screenshot(&ctx);
         // upuszczone pliki: dochodzą do projektu jako kolejne elementy
         let dropped: Vec<PathBuf> = ctx.input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).filter(|p| !p.as_os_str().is_empty()).collect());

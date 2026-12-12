@@ -229,102 +229,101 @@ impl ControlTab {
         let parsed = self.parsed(m);
         let job = self.snap.job.clone();
         let st = self.snap.status.state;
-        ui.add_space(6.0);
-        // --- źródło i opis ---
+        // dwie kolumny: z lewej źródło, opis, postęp i przyciski; z prawej kod / konsola
+        let full = ui.available_rect_before_wrap().shrink2(egui::vec2(0.0, 6.0));
+        let lw = (full.width() * 0.42).clamp(380.0, 480.0);
+        let left = egui::Rect::from_min_size(full.min, egui::vec2(lw, full.height()));
+        let right = egui::Rect::from_min_max(egui::pos2(left.right() + 12.0, full.top()), full.max);
+        let total = parsed.as_ref().map_or(0, |(s, _)| s.lines.len());
+        let done = parsed.as_ref().and_then(|(s, _)| self.done_lines(s)).unwrap_or(0);
+        let have = parsed.is_some();
+        let state = job.as_ref().map(|j| j.state.clone());
+        let holding = matches!(state, Some(JobState::Holding));
+        let idle_ok = connected && !active && st.is_idle() && have;
+        let mut start = false;
+        let mut from_dialog = false;
+        let mut outline = false;
+        let mut check = false;
         let mut pick_file = false;
-        ui.horizontal(|ui| {
+        ui.scope_builder(egui::UiBuilder::new().max_rect(left), |ui| {
+            // --- od góry: źródło, opis, postęp ---
             ui_kit::title(ui, tr!("Program"));
-            ui.add_space(8.0);
             if active {
                 let name = parsed.as_ref().map_or(String::new(), |(s, _)| s.name.clone());
                 egui::Frame::new().fill(BLUE.gamma_multiply(0.3)).stroke(Stroke::new(1.0, BLUE)).corner_radius(16.0).inner_margin(egui::Margin::symmetric(14, 8)).show(ui, |ui| {
-                    ui.label(RichText::new(tr!("Wykonywany: {}", name)).size(15.0).color(Color32::WHITE));
+                    ui.add(egui::Label::new(RichText::new(tr!("Wykonywany: {}", name)).size(15.0).color(Color32::WHITE)).truncate());
                 });
                 ui.label(RichText::new(tr!("kopia — zmiany w projekcie jej nie dotyczą")).small().color(ui_kit::LABEL));
             } else {
-                ui.scope(|ui| {
-                    ui.set_width(if self.next.is_some() { 600.0 } else { 380.0 });
-                    let mut opts = vec![tr!("Z bieżącego projektu").to_string(), tr!("Plik G-code…").into()];
-                    if let Some((n, _)) = &self.next {
-                        opts.push(tr!("Następny: {}", n));
-                    } else if self.source == 2 {
-                        self.source = 0;
+                let mut opts = vec![tr!("Z bieżącego projektu").to_string(), tr!("Plik G-code…").into()];
+                if let Some((n, _)) = &self.next {
+                    opts.push(tr!("Następny: {}", n));
+                } else if self.source == 2 {
+                    self.source = 0;
+                }
+                let mut sel = self.source;
+                segmented(ui, &opts, &mut sel, true, TOUCH);
+                if sel != self.source {
+                    if sel == 1 && self.file.is_none() {
+                        pick_file = true;
+                    } else {
+                        self.source = sel;
                     }
-                    let mut sel = self.source;
-                    segmented(ui, &opts, &mut sel, true, TOUCH);
-                    if sel != self.source {
-                        if sel == 1 && self.file.is_none() {
-                            pick_file = true;
-                        } else {
-                            self.source = sel;
-                        }
-                    }
-                });
-                if self.source == 1 && touch_button(ui, tr!("Inny plik…"), None, true, 110.0, TOUCH).clicked() {
+                }
+                if self.source == 1 && touch_button(ui, tr!("Inny plik…"), None, true, 140.0, TOUCH).clicked() {
                     pick_file = true;
                 }
                 if self.source == 0 && self.project_files.len() > 1 {
                     let names: Vec<String> = self.project_files.iter().map(|(s, _)| s.clone()).collect();
-                    ui.spacing_mut().interact_size.y = TOUCH;
-                    egui::ComboBox::from_id_salt("ctl_project_file")
-                        .selected_text(RichText::new(&names[self.project_pick]).size(15.0))
-                        .show_ui(ui, |ui| {
-                            for (i, n) in names.iter().enumerate() {
-                                if ui.add(egui::Button::selectable(i == self.project_pick, RichText::new(n).size(15.0)).min_size(egui::vec2(220.0, 40.0))).clicked() {
-                                    self.project_pick = i;
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new(tr!("Plik")).color(ui_kit::LABEL));
+                        ui.spacing_mut().interact_size.y = TOUCH;
+                        egui::ComboBox::from_id_salt("ctl_project_file")
+                            .width(ui.available_width())
+                            .selected_text(RichText::new(&names[self.project_pick]).size(15.0))
+                            .show_ui(ui, |ui| {
+                                for (i, n) in names.iter().enumerate() {
+                                    if ui.add(egui::Button::selectable(i == self.project_pick, RichText::new(n).size(15.0)).min_size(egui::vec2(220.0, 40.0))).clicked() {
+                                        self.project_pick = i;
+                                    }
                                 }
-                            }
-                        });
+                            });
+                    });
                 }
             }
-            // po prawej: czy mieści się w polu roboczym; opis programu w pozostałym miejscu (skracany)
-            let fits = parsed.as_ref().map(|(_, p)| self.fits(p, m));
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                match &fits {
-                    Some(Ok(())) => {
-                        ui.label(RichText::new(tr!("mieści się w polu roboczym")).small().color(GREEN));
-                    }
-                    Some(Err(t)) => {
-                        ui.label(RichText::new(t).small().color(RED));
-                    }
-                    None => {}
+            // opis programu i czy mieści się w polu roboczym
+            let (text, color) = match &parsed {
+                Some((s, p)) => {
+                    let ops = if p.ops.is_empty() { String::new() } else { tr!(" · {} operacji", p.ops.len()) };
+                    (format!("{} · {}{ops} · {}", s.name, tr!("{} linii", s.lines.len()), tr!("ok. {}", mmss(p.est_s))), ui_kit::LABEL)
                 }
-                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                    let (text, color) = match &parsed {
-                        Some((s, p)) => {
-                            let ops = if p.ops.is_empty() { String::new() } else { tr!(" · {} operacji", p.ops.len()) };
-                            (format!("{} · {}{ops} · {}", s.name, tr!("{} linii", s.lines.len()), tr!("ok. {}", mmss(p.est_s))), ui_kit::LABEL)
-                        }
-                        None => {
-                            let why = if self.source == 1 {
-                                tr!("wybierz plik G-code").to_string()
-                            } else if self.project_busy {
-                                tr!("ścieżki 3D jeszcze się liczą…").to_string()
-                            } else {
-                                self.project_error.clone().unwrap_or_else(|| tr!("brak operacji w projekcie").into())
-                            };
-                            (why, AMBER)
-                        }
+                None => {
+                    let why = if self.source == 1 {
+                        tr!("wybierz plik G-code").to_string()
+                    } else if self.project_busy {
+                        tr!("ścieżki 3D jeszcze się liczą…").to_string()
+                    } else {
+                        self.project_error.clone().unwrap_or_else(|| tr!("brak operacji w projekcie").into())
                     };
-                    ui.add(egui::Label::new(RichText::new(&text).small().color(color)).truncate()).on_hover_text(&text);
-                });
-            });
-        });
-        if pick_file {
-            self.pick_file();
-        }
-        // --- postęp ---
-        let total = parsed.as_ref().map_or(0, |(s, _)| s.lines.len());
-        let done = parsed.as_ref().and_then(|(s, _)| self.done_lines(s)).unwrap_or(0);
-        ui.horizontal(|ui| {
+                    (why, AMBER)
+                }
+            };
+            ui.add(egui::Label::new(RichText::new(&text).small().color(color)).wrap());
+            if let Some((_, p)) = &parsed {
+                match self.fits(p, m) {
+                    Ok(()) => ui.label(RichText::new(tr!("mieści się w polu roboczym")).small().color(GREEN)),
+                    Err(t) => ui.label(RichText::new(t).small().color(RED)),
+                };
+            }
+            // --- postęp ---
+            ui.add_space(4.0);
             let frac = if total > 0 { done as f32 / total as f32 } else { 0.0 };
             let color = match job.as_ref().map(|j| &j.state) {
                 Some(JobState::Alarm { .. } | JobState::Error { .. } | JobState::Lost) => RED,
                 Some(JobState::Holding | JobState::Pausing(_) | JobState::Paused(_)) => AMBER,
                 _ => GREEN,
             };
-            let w = ui.available_width() - 640.0;
-            let (r, _) = ui.allocate_exact_size(egui::vec2(w.max(80.0), 12.0), egui::Sense::hover());
+            let (r, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 12.0), egui::Sense::hover());
             ui.painter().rect_filled(r, 6.0, Color32::from_rgb(20, 21, 24));
             ui.painter().rect_filled(egui::Rect::from_min_size(r.min, egui::vec2(r.width() * frac, r.height())), 6.0, color);
             let elapsed = job.as_ref().filter(|_| done > 0).map_or(0.0, |j| j.elapsed_ms as f64 / 1000.0);
@@ -335,95 +334,95 @@ impl ControlTab {
                     t.push_str(&format!(" · {} {}/{}: {}", tr!("operacja"), i + 1, p.ops.len(), p.ops[i].1));
                 }
             }
-            ui.label(RichText::new(t).small().color(ui_kit::LABEL));
+            ui.add(egui::Label::new(RichText::new(t).small().color(ui_kit::LABEL)).wrap());
             if let Some(JobState::Pausing(_)) = job.as_ref().map(|j| &j.state) {
-                ui.spinner();
-                ui.label(RichText::new(tr!("Kończę ruchy przed pauzą…")).small().color(AMBER));
-            }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                // własny układ od lewej, żeby kolejność przycisków się nie odwróciła
-                ui.allocate_ui_with_layout(egui::vec2(220.0, 38.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                    let opts = [tr!("G-code").to_string(), tr!("Konsola").into()];
-                    let mut sel = self.panel_tab;
-                    segmented(ui, &opts, &mut sel, true, 38.0);
-                    self.panel_tab = sel;
+                ui.horizontal(|ui| {
+                    ui.spinner();
+                    ui.label(RichText::new(tr!("Kończę ruchy przed pauzą…")).small().color(AMBER));
                 });
-            });
-        });
-        let buttons_h = TOUCH_BIG + 16.0;
-        let box_h = (ui.available_height() - buttons_h - if self.panel_tab == 1 { TOUCH + 8.0 } else { 0.0 }).max(60.0);
-        if self.panel_tab == 0 {
-            egui::Frame::new().fill(Color32::from_rgb(20, 21, 24)).corner_radius(4.0).inner_margin(8.0).show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                ui.set_height(box_h - 16.0);
-                if let Some((s, _)) = &parsed {
-                    let rows = ((box_h - 16.0) / 20.0).floor().max(1.0) as usize;
-                    let cur = done.min(s.lines.len().saturating_sub(1));
-                    let first = cur.saturating_sub(rows / 3);
-                    for i in first..(first + rows).min(s.lines.len()) {
-                        let text = format!("{:>6}  {}", i + 1, s.lines[i]);
-                        let rt = RichText::new(text).monospace().size(13.0);
-                        let rt = if i == cur && done > 0 {
-                            rt.color(Color32::WHITE).background_color(BLUE.gamma_multiply(0.35))
-                        } else if i < done {
-                            rt.color(Color32::from_gray(95))
-                        } else {
-                            rt.color(Color32::from_rgb(207, 214, 224))
-                        };
-                        ui.label(rt);
-                    }
+            }
+            // --- przyciski: przyklejone do dołu kolumny ---
+            let gap = 6.0;
+            ui.add_space((ui.available_height() - (TOUCH_BIG + TOUCH + 2.0 * gap + 4.0)).max(4.0));
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = gap;
+                let w = ((ui.available_width() - 2.0 * gap) / 3.0).floor();
+                let (label, enabled) = if holding { (tr!("Wznów"), true) } else { (tr!("Start"), idle_ok) };
+                let r = touch_icon_button(ui, Some(Icon::Play), label, Some(GREEN), enabled, w, TOUCH_BIG);
+                let r = if st == MachineState::Alarm && !holding { r.on_disabled_hover_text(tr!("Maszyna jest w alarmie — odblokuj ją albo zbazuj")) } else { r };
+                if r.clicked() {
+                    start = true;
+                }
+                if touch_icon_button(ui, Some(Icon::Pause), tr!("Wstrzymaj"), Some(AMBER), matches!(state, Some(JobState::Running)), w, TOUCH_BIG)
+                    .on_hover_text(tr!("Spacja"))
+                    .clicked()
+                {
+                    self.send(ctx, Request::Hold);
+                }
+                let moving = matches!(st, MachineState::Run | MachineState::Jog | MachineState::Hold(_) | MachineState::Home);
+                if touch_icon_button(ui, Some(Icon::Stop), tr!("Stop"), Some(RED), connected && (active || moving), w, TOUCH_BIG).clicked() {
+                    self.stop_requested = true;
+                    self.send(ctx, Request::Stop);
                 }
             });
-        } else {
-            self.console_body(ui, ctx, box_h);
+            ui.add_space(gap);
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = gap;
+                let w = ((ui.available_width() - 2.0 * gap) / 3.0).floor();
+                if touch_icon_button(ui, Some(Icon::StartFrom), tr!("Zacznij od…"), None, idle_ok, w, TOUCH).clicked() {
+                    from_dialog = true;
+                }
+                if touch_icon_button(ui, Some(Icon::Outline), tr!("Objedź obrys"), None, idle_ok, w, TOUCH)
+                    .on_hover_text(tr!("Przejazd po prostokącie obejmującym program — czy trafi w materiał i ominie zaciski"))
+                    .clicked()
+                {
+                    outline = true;
+                }
+                if touch_icon_button(ui, Some(Icon::Check), tr!("Sprawdź program"), None, idle_ok, w, TOUCH)
+                    .on_hover_text(tr!("$C — sterownik czyta cały program bez ruchu i zgłasza błędne linie"))
+                    .clicked()
+                {
+                    check = true;
+                }
+            });
+        });
+        if pick_file {
+            self.pick_file();
         }
-        // --- przyciski ---
-        ui.add_space(6.0);
-        let have = parsed.is_some();
-        let state = job.as_ref().map(|j| j.state.clone());
-        let holding = matches!(state, Some(JobState::Holding));
-        let idle_ok = connected && !active && st.is_idle() && have;
-        let mut start = false;
-        let mut from_dialog = false;
-        let mut outline = false;
-        let mut check = false;
-        ui.horizontal(|ui| {
-            // szerokości z dostępnego miejsca: trzy duże (start, wstrzymaj, stop) i trzy mniejsze
-            let gap = ui.spacing().item_spacing.x;
-            let avail = ui.available_width() - 5.0 * gap;
-            let big = (avail * 0.17).clamp(100.0, 180.0);
-            let small = ((avail - 3.0 * big) / 3.0).max(90.0);
-            let (label, enabled) = if holding { (tr!("Wznów"), true) } else { (tr!("Start"), idle_ok) };
-            let r = touch_icon_button(ui, Some(Icon::Play), label, Some(GREEN), enabled, big, TOUCH_BIG);
-            let r = if st == MachineState::Alarm && !holding { r.on_disabled_hover_text(tr!("Maszyna jest w alarmie — odblokuj ją albo zbazuj")) } else { r };
-            if r.clicked() {
-                start = true;
-            }
-            if touch_icon_button(ui, Some(Icon::Pause), tr!("Wstrzymaj"), Some(AMBER), matches!(state, Some(JobState::Running)), big, TOUCH_BIG)
-                .on_hover_text(tr!("Spacja"))
-                .clicked()
-            {
-                self.send(ctx, Request::Hold);
-            }
-            let moving = matches!(st, MachineState::Run | MachineState::Jog | MachineState::Hold(_) | MachineState::Home);
-            if touch_icon_button(ui, Some(Icon::Stop), tr!("Stop"), Some(RED), connected && (active || moving), big, TOUCH_BIG).clicked() {
-                self.stop_requested = true;
-                self.send(ctx, Request::Stop);
-            }
-            if touch_button(ui, tr!("Zacznij od…"), None, idle_ok, small, TOUCH).clicked() {
-                from_dialog = true;
-            }
-            if touch_button(ui, tr!("Objedź obrys"), None, idle_ok, small, TOUCH)
-                .on_hover_text(tr!("Przejazd po prostokącie obejmującym program — czy trafi w materiał i ominie zaciski"))
-                .clicked()
-            {
-                outline = true;
-            }
-            if touch_button(ui, tr!("Sprawdź program"), None, idle_ok, small, TOUCH)
-                .on_hover_text(tr!("$C — sterownik czyta cały program bez ruchu i zgłasza błędne linie"))
-                .clicked()
-            {
-                check = true;
+        // --- z prawej: G-code albo konsola na całą wysokość ---
+        ui.scope_builder(egui::UiBuilder::new().max_rect(right), |ui| {
+            ui.allocate_ui_with_layout(egui::vec2(220.0, 38.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                let opts = [tr!("G-code").to_string(), tr!("Konsola").into()];
+                let mut sel = self.panel_tab;
+                segmented(ui, &opts, &mut sel, true, 38.0);
+                self.panel_tab = sel;
+            });
+            ui.add_space(4.0);
+            let box_h = (ui.available_height() - if self.panel_tab == 1 { TOUCH + 8.0 } else { 0.0 }).max(60.0);
+            if self.panel_tab == 0 {
+                egui::Frame::new().fill(Color32::from_rgb(20, 21, 24)).corner_radius(4.0).inner_margin(8.0).show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.set_height(box_h - 16.0);
+                    if let Some((s, _)) = &parsed {
+                        let rows = ((box_h - 16.0) / 20.0).floor().max(1.0) as usize;
+                        let cur = done.min(s.lines.len().saturating_sub(1));
+                        let first = cur.saturating_sub(rows / 3);
+                        for i in first..(first + rows).min(s.lines.len()) {
+                            let text = format!("{:>6}  {}", i + 1, s.lines[i]);
+                            let rt = RichText::new(text).monospace().size(13.0);
+                            let rt = if i == cur && done > 0 {
+                                rt.color(Color32::WHITE).background_color(BLUE.gamma_multiply(0.35))
+                            } else if i < done {
+                                rt.color(Color32::from_gray(95))
+                            } else {
+                                rt.color(Color32::from_rgb(207, 214, 224))
+                            };
+                            ui.add(egui::Label::new(rt).truncate());
+                        }
+                    }
+                });
+            } else {
+                self.console_body(ui, ctx, box_h);
             }
         });
         if start {

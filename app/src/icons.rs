@@ -59,6 +59,9 @@ pub enum Icon {
     Pause,
     Stop,
     Back,
+    StartFrom,
+    Outline,
+    Check,
 }
 
 const BLUE: Color32 = Color32::from_rgb(52, 120, 220);
@@ -504,6 +507,27 @@ pub fn draw(painter: &egui::Painter, r: Rect, icon: Icon) {
         }
         Icon::Stop => {
             painter.rect_filled(rect(9.0, 9.0, 22.0, 22.0), 2.0 * k, WHITE);
+        }
+        Icon::StartFrom => {
+            // linie programu, zielony znacznik przy środkowej
+            for (y, w) in [(9.0, 22.0), (17.0, 18.0), (25.0, 22.0), (33.0, 14.0)] {
+                line(&[(14.0, y), (14.0 + w, y)], st(2.2, if y == 25.0 { WHITE } else { STEEL_DARK }));
+            }
+            poly(&[(3.0, 19.0), (11.0, 25.0), (3.0, 31.0)], GREEN, Stroke::NONE);
+        }
+        Icon::Outline => {
+            // przerywany prostokąt obrysu i narzędzie w narożniku
+            dashed(vec![p(7.0, 9.0), p(33.0, 9.0), p(33.0, 31.0), p(7.0, 31.0), p(7.0, 9.0)], st(1.8, AMBER));
+            painter.rect_filled(rect(13.0, 14.0, 14.0, 12.0), k, PLATE);
+            tool_dot(33.0, 9.0, 3.5);
+        }
+        Icon::Check => {
+            // kartka programu z zielonym znakiem
+            painter.rect(rect(7.0, 4.0, 22.0, 30.0), 2.0 * k, PLATE, st(1.0, OUTLINE), StrokeKind::Inside);
+            for y in [10.0, 15.0, 20.0] {
+                line(&[(11.0, y), (25.0, y)], st(1.4, LINE_DARK));
+            }
+            line(&[(18.0, 28.0), (24.0, 34.0), (36.0, 20.0)], st(3.6, GREEN));
         }
         Icon::Back => {
             // strzałka w lewo do rysunku 2D

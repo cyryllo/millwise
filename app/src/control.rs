@@ -281,10 +281,10 @@ pub fn tile_button(ui: &mut egui::Ui, icon: Icon, text: &str, color: Option<Colo
 
 /// Przycisk pod palec z ikoną po lewej (jak `touch_button`).
 pub fn touch_icon_button(ui: &mut egui::Ui, icon: Option<Icon>, text: &str, color: Option<Color32>, enabled: bool, width: f32, h: f32) -> egui::Response {
-    let label = RichText::new(text).size(if h >= TOUCH_BIG { 17.0 } else { 15.0 });
+    let label = RichText::new(text).size(if h >= TOUCH_BIG { 16.0 } else { 15.0 });
     let b = match icon {
         Some(icon) => egui::Button::new((
-            egui::Atom::paint(egui::vec2(26.0, 26.0), move |ui: &egui::Ui, args: egui::AtomPaintArgs| {
+            egui::Atom::paint(egui::vec2(22.0, 22.0), move |ui: &egui::Ui, args: egui::AtomPaintArgs| {
                 let mut painter = ui.painter().clone();
                 if !enabled {
                     painter.multiply_opacity(0.4);
