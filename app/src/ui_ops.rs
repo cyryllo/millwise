@@ -187,7 +187,13 @@ pub fn ops_panel(
     let mut select: Option<usize> = None;
     let mut changed = false;
     let mut reorder: Option<(usize, usize)> = None;
-    egui::ScrollArea::vertical().id_salt("ops_list").max_height(190.0).auto_shrink([false, true]).show(ui, |ui| {
+    // wysokość listy: cała, jeśli jest miejsce; przewijanie dopiero, gdy się nie mieści
+    // (z zaznaczoną operacją zostaje miejsce na jej ustawienia)
+    let bottom_reserve = if machining { 154.0 } else { 118.0 };
+    let below_list = bottom_reserve + 64.0;
+    let editor_min = if doc.selected_op.is_some() { 320.0 } else { 0.0 };
+    let list_max = (ui.available_height() - below_list - editor_min).max(190.0);
+    egui::ScrollArea::vertical().id_salt("ops_list").max_height(list_max).auto_shrink([false, true]).show(ui, |ui| {
         ui.spacing_mut().item_spacing.y = 4.0;
         for i in 0..doc.ops.len() {
             ui.horizontal(|ui| {
@@ -285,7 +291,6 @@ pub fn ops_panel(
     if let Some(i) = doc.selected_op.filter(|&i| i < doc.ops.len()) {
         ui.add_space(6.0);
         let active = picking == Some(i);
-        let bottom_reserve = 118.0;
         egui::Frame::new()
             .fill(ui_kit::CARD_FILL)
             .stroke(egui::Stroke::new(1.5, op_color(i).gamma_multiply(0.8)))
