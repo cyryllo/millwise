@@ -366,6 +366,24 @@ pub fn touch_macro_button(ui: &mut egui::Ui, icon: &str, text: &str, enabled: bo
     .inner
 }
 
+/// Pole robocze maszyny [x0, y0, x1, y1] w układzie maszyny: od punktu bazowania (0)
+/// w stronę przeciwnego narożnika. To samo w układzie przedmiotu, gdy zero
+/// przedmiotu leży w punkcie bazowania.
+pub fn travel_from_home(m: &Machine) -> Option<[f64; 4]> {
+    if m.travel_x <= 0.0 || m.travel_y <= 0.0 {
+        return None;
+    }
+    let (left, front) = match m.home {
+        HomeCorner::FrontLeft => (true, true),
+        HomeCorner::FrontRight => (false, true),
+        HomeCorner::BackLeft => (true, false),
+        HomeCorner::BackRight => (false, false),
+    };
+    let span = |from_min: bool, t: f64| if from_min { (0.0, t) } else { (-t, 0.0) };
+    let ((x0, x1), (y0, y1)) = (span(left, m.travel_x), span(front, m.travel_y));
+    Some([x0, y0, x1, y1])
+}
+
 /// Adres połączenia: port maszyny; symulowana maszyna dostaje pole robocze,
 /// narożnik bazowania i grubość płytki sondy z ustawień maszyny (żeby widok i pomiar
 /// sondą zgadzały się z ustawieniami — płytka leży na materiale).
@@ -1055,19 +1073,12 @@ impl ControlTab {
     /// z przesunięcia układu (WCO). Pozycja maszynowa 0 to punkt bazowania (tak ustawiają
     /// GRBL i FluidNC), a pole biegnie od niego w stronę przeciwnego narożnika: baza z lewej
     /// → X od 0 do skoku, z prawej → od −skoku do 0; z przodu → Y od 0, z tyłu → do 0.
-    fn machine_area(&self, m: &Machine) -> Option<[f64; 4]> {
-        if !self.snap.conn.is_connected() || m.travel_x <= 0.0 || m.travel_y <= 0.0 {
+    pub(crate) fn machine_area(&self, m: &Machine) -> Option<[f64; 4]> {
+        if !self.snap.conn.is_connected() {
             return None;
         }
         let wco = self.snap.status.wco?;
-        let (left, front) = match m.home {
-            HomeCorner::FrontLeft => (true, true),
-            HomeCorner::FrontRight => (false, true),
-            HomeCorner::BackLeft => (true, false),
-            HomeCorner::BackRight => (false, false),
-        };
-        let span = |from_min: bool, t: f64| if from_min { (0.0, t) } else { (-t, 0.0) };
-        let ((ax0, ax1), (ay0, ay1)) = (span(left, m.travel_x), span(front, m.travel_y));
+        let [ax0, ay0, ax1, ay1] = travel_from_home(m)?;
         Some([ax0 - wco[0], ay0 - wco[1], ax1 - wco[0], ay1 - wco[1]])
     }
 

@@ -3224,6 +3224,11 @@ impl eframe::App for CamApp {
             let tool_d: Vec<f64> =
                 self.doc.ops.iter().map(|op| self.tools.get(op.tool_id).map_or(0.0, |t| t.diameter)).collect();
             let machine = self.machine();
+            // pole robocze: po połączeniu z położenia zera w maszynie, inaczej od zera X0 Y0
+            let work_area = match self.control.machine_area(&machine) {
+                Some(rect) => Some(crate::view2d::WorkArea { rect, from_machine: true }),
+                None => crate::control::travel_from_home(&machine).map(|rect| crate::view2d::WorkArea { rect, from_machine: false }),
+            };
             let sub = self.toolbar.current();
             let template = sub.op_template(self.doc.stock.thickness);
             let target = self.pick_target.filter(|&t| t < self.doc.ops.len());
@@ -3260,7 +3265,7 @@ impl eframe::App for CamApp {
                         &mut self.doc,
                         &tool_d,
                         inter,
-                        Some((machine.travel_x, machine.travel_y)),
+                        work_area,
                         frame.wgpu_render_state(),
                     );
                 }

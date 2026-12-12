@@ -139,7 +139,8 @@ impl View2D {
     }
 
     /// `tool_diameters[i]` — średnica narzędzia operacji `i` (do pasa szerokości freza).
-    /// `work_area` — pole robocze maszyny (X, Y) rysowane od lewego dolnego rogu półfabrykatu.
+    /// `work_area` — pole robocze maszyny w układzie przedmiotu: od zera X0 Y0 (według
+    /// narożnika bazowania) albo, po połączeniu, z położenia zera w maszynie.
     pub fn ui(
         &mut self,
         ui: &mut egui::Ui,
@@ -147,7 +148,7 @@ impl View2D {
         doc: &mut Document,
         tool_diameters: &[f64],
         inter: Interaction,
-        work_area: Option<(f64, f64)>,
+        work_area: Option<WorkArea>,
         rs: Option<&egui_wgpu::RenderState>,
     ) -> Vec<ViewEvent> {
         let mut events = Vec::new();
@@ -311,19 +312,30 @@ impl View2D {
         if let Some(sb) = doc.stock_box() {
             let r = Rect::from_two_pos(self.to_screen(rect, sb.min), self.to_screen(rect, sb.max));
             painter.rect_stroke(r, 0.0, Stroke::new(1.0, colors::STOCK), StrokeKind::Middle);
-            if let Some((wx, wy)) = work_area {
-                let a = self.to_screen(rect, sb.min);
-                let b = self.to_screen(rect, sb.min + Vec2::new(wx, wy));
-                let col = Color32::from_rgb(61, 127, 224).gamma_multiply(0.6);
-                let pts = [a, Pos2::new(b.x, a.y), b, Pos2::new(a.x, b.y), a];
-                painter.extend(egui::Shape::dashed_line(&pts, Stroke::new(1.0, col), 8.0, 5.0));
-                painter.text(
-                    Pos2::new(a.x + 4.0, b.y + 4.0),
-                    egui::Align2::LEFT_TOP,
-                    tr!("pole robocze {:.0} × {:.0}", wx, wy),
-                    egui::FontId::proportional(11.0),
-                    col,
-                );
+        }
+        if let Some(wa) = work_area {
+            let [x0, y0, x1, y1] = wa.rect;
+            let out = paths_outside(doc, wa.rect);
+            let a = self.to_screen(rect, Vec2::new(x0, y0));
+            let b = self.to_screen(rect, Vec2::new(x1, y1));
+            let col = if out.is_some() { Color32::from_rgb(235, 80, 70) } else { Color32::from_rgb(61, 127, 224).gamma_multiply(0.6) };
+            let pts = [a, Pos2::new(b.x, a.y), b, Pos2::new(a.x, b.y), a];
+            painter.extend(egui::Shape::dashed_line(&pts, Stroke::new(if out.is_some() { 1.6 } else { 1.0 }, col), 8.0, 5.0));
+            let head = if wa.from_machine {
+                tr!("pole robocze {:.0} × {:.0} (położenie z maszyny)", x1 - x0, y1 - y0)
+            } else {
+                tr!("pole robocze {:.0} × {:.0} od zera X0 Y0", x1 - x0, y1 - y0)
+            };
+            let top_left = Pos2::new(a.x.min(b.x) + 4.0, a.y.min(b.y) + 4.0);
+            painter.text(top_left, egui::Align2::LEFT_TOP, head, egui::FontId::proportional(11.0), col);
+            if let Some(msg) = out {
+                // komunikat zawsze widoczny: na dole widoku, nad podpisem siatki
+                let font = egui::FontId::proportional(14.0);
+                let galley = painter.layout_no_wrap(msg, font, Color32::from_rgb(255, 214, 210));
+                let at = Pos2::new(rect.center().x - galley.size().x * 0.5, rect.bottom() - 52.0);
+                let bg = Rect::from_min_size(at, galley.size()).expand2(egui::vec2(10.0, 6.0));
+                painter.rect(bg, 6.0, Color32::from_rgb(70, 26, 24), Stroke::new(1.0, col), StrokeKind::Inside);
+                painter.galley(at, galley, Color32::WHITE);
             }
         }
 
@@ -860,4 +872,41 @@ pub fn draw_axis_arrow(painter: &egui::Painter, o: Pos2, dir: egui::Vec2, len: f
         Stroke::NONE,
     ));
     painter.text(tip + dir * 9.0, egui::Align2::CENTER_CENTER, label, egui::FontId::proportional(13.0), color);
+}
+
+/// Pole robocze maszyny w układzie przedmiotu [x0, y0, x1, y1].
+#[derive(Clone, Copy)]
+pub struct WorkArea {
+    pub rect: [f64; 4],
+    /// Z położenia zera w maszynie (po połączeniu); inaczej od zera X0 Y0.
+    pub from_machine: bool,
+}
+
+/// Czy ścieżki włączonych operacji wychodzą poza pole robocze — opis, o ile.
+fn paths_outside(doc: &Document, [x0, y0, x1, y1]: [f64; 4]) -> Option<String> {
+    const EPS: f64 = 0.01;
+    let mut bb = Aabb2::EMPTY;
+    for (op, c) in doc.ops.iter().zip(&doc.op_cache) {
+        let Some(c) = c.as_ref().filter(|_| op.enabled) else { continue };
+        for (p, _) in &c.display {
+            bb.add_point(p.xy());
+        }
+    }
+    if bb.is_empty() {
+        return None;
+    }
+    let mut parts = Vec::new();
+    if bb.min.x < x0 - EPS {
+        parts.push(format!("X {:.1}", bb.min.x));
+    }
+    if bb.max.x > x1 + EPS {
+        parts.push(format!("X {:.1}", bb.max.x));
+    }
+    if bb.min.y < y0 - EPS {
+        parts.push(format!("Y {:.1}", bb.min.y));
+    }
+    if bb.max.y > y1 + EPS {
+        parts.push(format!("Y {:.1}", bb.max.y));
+    }
+    (!parts.is_empty()).then(|| tr!("Ścieżka wychodzi poza pole robocze ({}) — przesuń detal albo zero", parts.join(", ")))
 }

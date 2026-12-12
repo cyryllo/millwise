@@ -38,6 +38,10 @@ Version numbers:
   (was 25 mm, too short from a high tool change position).
 - The simulated machine uses the work area, homing corner and probe plate of
   the machine settings: the plate lies on the material.
+- In Project 2D the machine work area starts at the program zero X0 Y0 (laid
+  out from the homing corner) instead of following the part; while connected
+  it is placed from the real position of the work zero. When a toolpath goes
+  outside it, the outline turns red and a message says by how much.
 
 ### Fixed
 
