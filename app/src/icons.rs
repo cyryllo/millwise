@@ -62,6 +62,7 @@ pub enum Icon {
     StartFrom,
     Outline,
     Check,
+    Macro,
 }
 
 const BLUE: Color32 = Color32::from_rgb(52, 120, 220);
@@ -528,6 +529,13 @@ pub fn draw(painter: &egui::Painter, r: Rect, icon: Icon) {
                 line(&[(11.0, y), (25.0, y)], st(1.4, LINE_DARK));
             }
             line(&[(18.0, 28.0), (24.0, 34.0), (36.0, 20.0)], st(3.6, GREEN));
+        }
+        Icon::Macro => {
+            // błyskawica — jedno kliknięcie, kilka poleceń
+            poly(&[(23.0, 3.0), (9.0, 22.0), (18.0, 22.0)], AMBER, Stroke::NONE);
+            poly(&[(18.0, 22.0), (9.0, 22.0), (21.0, 17.0)], AMBER, Stroke::NONE);
+            poly(&[(17.0, 37.0), (31.0, 18.0), (22.0, 18.0)], AMBER, Stroke::NONE);
+            poly(&[(22.0, 18.0), (31.0, 18.0), (19.0, 23.0)], AMBER, Stroke::NONE);
         }
         Icon::Back => {
             // strzałka w lewo do rysunku 2D

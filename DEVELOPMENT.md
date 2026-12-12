@@ -80,7 +80,7 @@ machine cannot be changed. Screenshots of the tab:
 `MILLWISE_OPEN=control`, `MILLWISE_OPEN=connect=sim:grbl` (connected to the
 simulator, nothing saved), `MILLWISE_OPEN=ports`, `MILLWISE_OPEN=settings`,
 `MILLWISE_OPEN=connect=sim:grbl?unlocked=1,dialog=probe` (also `home`,
-`unlock`, `goto`, `tcpos`; `dialog=iso` = 3D view). Give each screenshot run its own control process
+`unlock`, `goto`, `tcpos`; `dialog=iso` = 3D view, `dialog=macros` = the Macros tab; `MILLWISE_OPEN=macros` opens Machines › Macros…). Give each screenshot run its own control process
 with `MILLWISE_SENDER_SOCKET=/tmp/some.sock` — otherwise a process left from
 the previous run (it lives 20 s) is reused.
 

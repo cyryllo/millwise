@@ -160,6 +160,31 @@ pub struct Machine {
     pub port: String,
     /// Prędkość portu [bit/s].
     pub baud: u32,
+    /// Makra: przyciski w zakładce Sterowanie (tylko aktywne).
+    pub macros: Vec<Macro>,
+}
+
+/// Makro sterowania: nazwa na przycisku i G-code wysyłany jak z konsoli (linia po linii).
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Macro {
+    pub name: String,
+    pub gcode: String,
+    /// Aktywne = przycisk w zakładce Sterowanie.
+    pub enabled: bool,
+}
+
+/// Przykładowe makra (nieaktywne — do włączenia i dopasowania w Maszyny › Makra…).
+pub fn default_macros() -> Vec<Macro> {
+    let m = |name: &str, gcode: &str| Macro { name: name.into(), gcode: gcode.into(), enabled: false };
+    vec![
+        m(tr!("Z na samą górę"), "G53 G0 Z0"),
+        m(tr!("Parkowanie"), "G53 G0 Z0\nG53 G0 X0 Y0"),
+        m(tr!("Odkurzacz włącz"), "M8"),
+        m(tr!("Odkurzacz wyłącz"), "M9"),
+        m(tr!("Rozgrzanie wrzeciona (1 min)"), "M3 S12000\nG4 P60\nM5"),
+        m(tr!("Ustawienia sterownika ($$)"), "$$"),
+    ]
 }
 
 impl Default for Machine {
@@ -202,6 +227,7 @@ impl Default for Machine {
             footer: String::new(),
             port: String::new(),
             baud: 115200,
+            macros: default_macros(),
         }
     }
 }
@@ -327,6 +353,24 @@ impl MachineLibrary {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn macros_default_inactive_and_deletions_are_kept() {
+        // stary plik bez makr: przykładowe, wszystkie nieaktywne
+        let m: Machine = serde_json::from_str(r#"{"id": 1, "name": "Stara"}"#).unwrap();
+        assert!(!m.macros.is_empty() && m.macros.iter().all(|x| !x.enabled));
+        // usunięte makra nie wracają po zapisie i odczycie
+        let empty = Machine { macros: Vec::new(), ..m.clone() };
+        let back: Machine = serde_json::from_str(&serde_json::to_string(&empty).unwrap()).unwrap();
+        assert!(back.macros.is_empty());
+        // zmienione zostają zmienione
+        let mut edited = m;
+        edited.macros[0].gcode = "M8".into();
+        edited.macros[0].enabled = true;
+        let back: Machine = serde_json::from_str(&serde_json::to_string(&edited).unwrap()).unwrap();
+        assert_eq!(back.macros[0], edited.macros[0]);
+    }
+
     use super::*;
 
     #[test]

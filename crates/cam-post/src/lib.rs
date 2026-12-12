@@ -2,7 +2,7 @@
 
 use cam_i18n::tr;
 pub mod machine;
-pub use machine::{Controller, HomeCorner, Machine, MachineKind, MachineLibrary, SpindleKind};
+pub use machine::{default_macros, Controller, HomeCorner, Machine, MachineKind, MachineLibrary, Macro, SpindleKind};
 
 use cam_ops::toolpath::{arc_points, arc_sweep, Move, Toolpath, P3};
 pub mod check;

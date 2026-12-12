@@ -61,12 +61,6 @@ krzywych 2D, symulacja na GPU i „Ścieżki”. W projekcie jest zawsze jeden m
       narożnika (lewy przód itd.), wymiary płytki zapisane z maszyną, jak
       grubość płytki sondy Z.
 
-- [ ] Makra: trzecia karta „Makra” obok „G-code” i „Konsola” w zakładce
-      Sterowanie — duże przyciski (pod palec), każdy wysyła zapisany
-      fragment G-code (np. parkowanie, czyszczenie stołu, włącz odkurzacz).
-      Zarządzanie makrami (dodaj, zmień nazwę i treść, kolejność, usuń) w
-      menu u góry, np. Maszyny › Makra…; makra zapisane z maszyną.
-
 **Paczki i program**
 
 - [ ] Sprawdzanie aktualizacji.

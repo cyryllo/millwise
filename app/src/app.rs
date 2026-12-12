@@ -121,6 +121,7 @@ pub struct CamApp {
     tools_window: ToolsWindow,
     machines: MachineLibrary,
     machines_window: MachinesWindow,
+    macros_window: crate::ui_macros::MacrosWindow,
     toolbar: Toolbar,
     /// Operacja, do której kliknięcia dodają krzywe (None = zostanie utworzona przy pierwszym kliknięciu).
     pick_target: Option<usize>,
@@ -198,6 +199,7 @@ impl CamApp {
             tools_window: ToolsWindow::default(),
             machines,
             machines_window: MachinesWindow::default(),
+            macros_window: Default::default(),
             toolbar: Toolbar::default(),
             pick_target: None,
             edit: EditParams::default(),
@@ -306,6 +308,7 @@ impl CamApp {
                     }
                     "tools" => app.tools_window.open = true,
                     "machines" => app.machines_window.open = true,
+                    "macros" => app.macros_window.open = true,
                     "about" => app.about_open = true,
                     "keys" => app.shortcuts_open = true,
                     "auto" => app.open_automation(),
@@ -1709,6 +1712,9 @@ impl CamApp {
             ui.menu_button(tr!("Maszyny"), |ui| {
                 if ui.button(tr!("Maszyny…")).clicked() {
                     self.machines_window.open = true;
+                }
+                if ui.button(tr!("Makra…")).on_hover_text(tr!("Makra aktywnej maszyny — przyciski w zakładce Sterowanie")).clicked() {
+                    self.macros_window.open = true;
                 }
                 ui.separator();
                 let ids: Vec<(u32, String)> = self.machines.machines.iter().map(|m| (m.id, m.name.clone())).collect();
@@ -3238,6 +3244,15 @@ impl eframe::App for CamApp {
         self.about_window(&ctx);
         self.shortcuts_window(&ctx);
         self.settings_window(&ctx);
+        if std::mem::take(&mut self.control.open_macros) {
+            self.macros_window.open = true;
+        }
+        let id = self.machine().id;
+        if let Some(m) = self.machines.machines.iter_mut().find(|m| m.id == id) {
+            if self.macros_window.show(&ctx, m) {
+                self.save_machines();
+            }
+        }
 
         // zakończona edycja (mysz puszczona, żadne pole nie jest edytowane) = krok historii
         let settled = !ctx.input(|i| i.pointer.any_down()) && !ctx.egui_wants_keyboard_input();

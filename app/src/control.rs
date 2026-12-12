@@ -157,6 +157,8 @@ pub struct ControlTab {
     view_pitch: f64,
     /// Kliknięto „Wróć do projektu” (okno przełącza zakładkę i zeruje).
     pub back: bool,
+    /// Kliknięto „Zarządzaj makrami…” (okno otwiera Maszyny › Makra… i zeruje).
+    pub open_macros: bool,
     /// Prośba o uwagę dla okna (program czeka albo się skończył).
     attention: Option<egui::UserAttentionType>,
     /// Okno „Zamknąć Millwise? Maszyna pracuje”.
@@ -379,6 +381,7 @@ impl ControlTab {
             view_yaw: -0.6,
             view_pitch: 0.75,
             back: false,
+            open_macros: false,
             attention: None,
             close_ask: false,
             diag: None,
@@ -513,6 +516,10 @@ impl ControlTab {
     pub fn dev_dialog(&mut self, name: &str) {
         if name == "iso" {
             self.view_iso = true; // widok 3D (zrzuty ekranu)
+            return;
+        }
+        if name == "macros" {
+            self.panel_tab = 2; // karta „Makra” (zrzuty ekranu)
             return;
         }
         self.dialog = match name {
@@ -1481,7 +1488,7 @@ impl ControlTab {
         self.snap.conn.is_connected() && !blocked
     }
 
-    fn command(&mut self, ctx: &egui::Context, lines: &[String]) {
+    pub(super) fn command(&mut self, ctx: &egui::Context, lines: &[String]) {
         self.send(ctx, Request::Command { line: lines.join("\n") });
     }
 

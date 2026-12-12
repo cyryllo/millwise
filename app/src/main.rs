@@ -8,6 +8,7 @@ mod sim_panel;
 mod icons;
 mod toolbar;
 mod ui_machines;
+mod ui_macros;
 mod storage;
 mod text;
 mod ui_kit;

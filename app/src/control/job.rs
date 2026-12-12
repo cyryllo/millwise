@@ -394,10 +394,10 @@ impl ControlTab {
         if pick_file {
             self.pick_file();
         }
-        // --- z prawej: G-code albo konsola na całą wysokość ---
+        // --- z prawej: G-code, konsola albo makra na całą wysokość ---
         ui.scope_builder(egui::UiBuilder::new().max_rect(right), |ui| {
-            ui.allocate_ui_with_layout(egui::vec2(220.0, 38.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                let opts = [tr!("G-code").to_string(), tr!("Konsola").into()];
+            ui.allocate_ui_with_layout(egui::vec2(330.0, 38.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                let opts = [tr!("G-code").to_string(), tr!("Konsola").into(), tr!("Makra").into()];
                 let mut sel = self.panel_tab;
                 segmented(ui, &opts, &mut sel, true, 38.0);
                 self.panel_tab = sel;
@@ -426,8 +426,10 @@ impl ControlTab {
                         }
                     }
                 });
-            } else {
+            } else if self.panel_tab == 1 {
                 self.console_body(ui, ctx, box_h);
+            } else {
+                self.macros_body(ui, ctx, m, box_h);
             }
         });
         if start {
@@ -458,6 +460,41 @@ impl ControlTab {
                 self.send(ctx, Request::LoadJob { name: s.name.clone(), lines: (*s.lines).clone() });
                 self.send(ctx, Request::Check);
             }
+        }
+    }
+
+    /// Karta „Makra”: przycisk dla każdego aktywnego makra maszyny.
+    fn macros_body(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, m: &Machine, h: f32) {
+        let ok = self.can_move() && self.snap.status.state.is_idle();
+        let mut run: Option<String> = None;
+        egui::Frame::new().fill(Color32::from_rgb(20, 21, 24)).corner_radius(4.0).inner_margin(8.0).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.set_height(h - 16.0);
+            egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                let active: Vec<&cam_post::Macro> = m.macros.iter().filter(|x| x.enabled).collect();
+                if active.is_empty() {
+                    ui.label(RichText::new(tr!("Brak aktywnych makr. Dodaj je albo włącz przykładowe w menu Maszyny › Makra…")).color(ui_kit::LABEL));
+                } else if !ok {
+                    ui.label(RichText::new(tr!("Makra działają, gdy maszyna jest połączona i stoi.")).small().color(ui_kit::LABEL));
+                }
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing = egui::vec2(8.0, 8.0);
+                    for mc in &active {
+                        let r = touch_icon_button(ui, Some(Icon::Macro), &mc.name, Some(BLUE), ok, 170.0, TOUCH_BIG).on_hover_text(&mc.gcode);
+                        if r.clicked() {
+                            run = Some(mc.gcode.clone());
+                        }
+                    }
+                });
+                ui.add_space(8.0);
+                if ui.link(tr!("Zarządzaj makrami…")).clicked() {
+                    self.open_macros = true;
+                }
+            });
+        });
+        if let Some(g) = run {
+            let lines: Vec<String> = g.lines().map(str::trim).filter(|l| !l.is_empty()).map(String::from).collect();
+            self.command(ctx, &lines);
         }
     }
 
