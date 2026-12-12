@@ -241,10 +241,11 @@ pub fn touch_button(ui: &mut egui::Ui, text: &str, color: Option<Color32>, enabl
     touch_icon_button(ui, None, text, color, enabled, width, h)
 }
 
-/// Kwadratowy kafelek pod palec: ikona u góry, napis (łamany) pod nią.
-pub fn tile_button(ui: &mut egui::Ui, icon: Icon, text: &str, color: Option<Color32>, enabled: bool, side: f32) -> egui::Response {
+/// Kafelek pod palec (kwadrat albo szerszy): ikona u góry, napis (łamany) pod nią.
+pub fn tile_button(ui: &mut egui::Ui, icon: Icon, text: &str, color: Option<Color32>, enabled: bool, size: egui::Vec2) -> egui::Response {
     let sense = if enabled { egui::Sense::click() } else { egui::Sense::hover() };
-    let (rect, resp) = ui.allocate_exact_size(egui::vec2(side, side), sense);
+    let (rect, resp) = ui.allocate_exact_size(size, sense);
+    let side = size.y;
     if ui.is_rect_visible(rect) {
         let v = if enabled { ui.style().interact(&resp) } else { &ui.style().visuals.widgets.noninteractive };
         let (fill, stroke) = match color {
@@ -261,7 +262,7 @@ pub fn tile_button(ui: &mut egui::Ui, icon: Icon, text: &str, color: Option<Colo
         icons::draw(&ip, egui::Rect::from_center_size(egui::pos2(rect.center().x, rect.top() + 6.0 + isz / 2.0), egui::vec2(isz, isz)), icon);
         let tc = if enabled { v.text_color() } else { Color32::from_gray(110) };
         // napis wyśrodkowany, łamany do szerokości kafelka
-        let mut job = egui::text::LayoutJob::simple(text.to_string(), egui::FontId::proportional(13.0), tc, side - 8.0);
+        let mut job = egui::text::LayoutJob::simple(text.to_string(), egui::FontId::proportional(13.0), tc, size.x - 8.0);
         job.halign = egui::Align::Center;
         let galley = ui.fonts_mut(|f| f.layout_job(job));
         let top = rect.top() + 10.0 + isz;
@@ -830,7 +831,7 @@ impl ControlTab {
             ui.add_space(4.0);
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = TILE_GAP;
-                let side = tile_side(ui);
+                let side = egui::vec2(((ui.available_width() - 2.0 * TILE_GAP) / 3.0).floor(), tile_side(ui));
                 if tile_button(ui, Icon::ZeroBL, tr!("Zero XY"), None, can_zero, side).clicked() {
                     zero = Some("XY");
                 }
@@ -1417,7 +1418,7 @@ impl ControlTab {
             ui_kit::title(ui, tr!("Maszyna"));
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = TILE_GAP;
-                let side = tile_side(ui);
+                let side = egui::Vec2::splat(tile_side(ui));
                 if tile_button(ui, Icon::Home, tr!("Bazowanie"), None, ok && (idle || alarm), side)
                     .on_hover_text(tr!("$H — jazda do wyłączników krańcowych; po niej pozycja maszyny jest pewna"))
                     .clicked()
