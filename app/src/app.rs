@@ -3055,6 +3055,9 @@ impl eframe::App for CamApp {
             if save {
                 self.save_machines();
             }
+            if std::mem::take(&mut self.control.back) {
+                self.mode = self.work_mode;
+            }
         } else if self.mode == ViewMode::Visual {
             // wizualizacja: tylko podgląd + symulacja (ze wszystkimi ścieżkami 3D)
             self.ensure_complete();

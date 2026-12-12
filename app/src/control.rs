@@ -155,6 +155,8 @@ pub struct ControlTab {
     view_iso: bool,
     view_yaw: f64,
     view_pitch: f64,
+    /// Kliknięto „Wróć do projektu” (okno przełącza zakładkę i zeruje).
+    pub back: bool,
     /// Prośba o uwagę dla okna (program czeka albo się skończył).
     attention: Option<egui::UserAttentionType>,
     /// Okno „Zamknąć Millwise? Maszyna pracuje”.
@@ -376,6 +378,7 @@ impl ControlTab {
             view_iso: false,
             view_yaw: -0.6,
             view_pitch: 0.75,
+            back: false,
             attention: None,
             close_ask: false,
             diag: None,
@@ -1009,7 +1012,8 @@ impl ControlTab {
                 }
             }
         }
-        let inner = rect.shrink(30.0);
+        // margines: u góry i u dołu przyciski widoku
+        let inner = egui::Rect::from_min_max(rect.min + egui::vec2(30.0, 62.0), rect.max - egui::vec2(30.0, 62.0));
         let (du, dv) = ((u1 - u0).max(1.0), (v1 - v0).max(1.0));
         let k_fit = (inner.width() as f64 / du).min(inner.height() as f64 / dv);
         // przybliżanie: kółko / dwa palce wokół wskaźnika; przeciąganie: z góry przesuwa,
@@ -1154,7 +1158,15 @@ impl ControlTab {
         } else {
             tr!("Widok z góry · układ przedmiotu (zero X0 Y0) · siatka {} mm", format!("{step:.0}"))
         };
-        painter.text(rect.left_top() + egui::vec2(12.0, 10.0), egui::Align2::LEFT_TOP, title, egui::FontId::proportional(12.0), ui_kit::LABEL);
+        // powrót do projektu (jak „Zamknij symulację”), opis widoku obok
+        let back = egui::Button::new(RichText::new(tr!("Wróć do projektu")).strong().color(Color32::WHITE).size(15.0))
+            .fill(Color32::from_rgb(61, 127, 224))
+            .corner_radius(8.0);
+        let rb = egui::Rect::from_min_size(rect.left_top() + egui::vec2(10.0, 8.0), egui::vec2(170.0, 44.0));
+        if ui.put(rb, back).clicked() {
+            self.back = true;
+        }
+        painter.text(egui::pos2(rb.right() + 14.0, rb.center().y), egui::Align2::LEFT_CENTER, title, egui::FontId::proportional(12.0), ui_kit::LABEL);
         painter.text(
             rect.left_bottom() + egui::vec2(12.0, -10.0),
             egui::Align2::LEFT_BOTTOM,
