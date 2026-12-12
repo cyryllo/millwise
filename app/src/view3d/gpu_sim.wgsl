@@ -1,7 +1,8 @@
 // Symulacja ubytku materiału na karcie graficznej.
 //
 // 1. Przejazdy narzędzia rysowane z góry (rzut prostokątny) do tekstury wysokości
-//    (R32Float) z buforem głębokości: test „mniejsze” zostawia w każdym pikselu
+//    (bity liczby f32 w R32Uint — do R32Float OpenGL nie zawsze potrafi rysować)
+//    z buforem głębokości: test „mniejsze” zostawia w każdym pikselu
 //    najniższy punkt narzędzia — czyli powierzchnię materiału po obróbce. (Tekstury
 //    głębokości nie da się czytać w shaderze przez OpenGL — stąd osobna tekstura liczb.)
 // 2. Powierzchnia materiału wyświetlana wprost z tej tekstury (siatka bez bufora:
@@ -42,10 +43,10 @@ fn vs_sweep(i: SweepIn) -> SweepOut {
     return o;
 }
 
-// wysokość zapisywana jako liczba (tekstura R32Float); test głębokości zostawia najniższą
+// wysokość zapisywana jako bity liczby f32 (tekstura R32Uint); test głębokości zostawia najniższą
 @fragment
-fn fs_sweep(i: SweepOut) -> @location(0) vec4<f32> {
-    return vec4<f32>(i.z, 0.0, 0.0, 1.0);
+fn fs_sweep(i: SweepOut) -> @location(0) vec4<u32> {
+    return vec4<u32>(bitcast<u32>(i.z), 0u, 0u, 1u);
 }
 
 // ---------- 2. powierzchnia ----------
@@ -61,7 +62,7 @@ struct Disp {
     zs: vec4<f32>,
 };
 @group(0) @binding(0) var<uniform> d: Disp;
-@group(0) @binding(1) var hmap: texture_2d<f32>;
+@group(0) @binding(1) var hmap: texture_2d<u32>;
 
 struct SOut {
     @builtin(position) clip: vec4<f32>,
@@ -74,7 +75,7 @@ struct SOut {
 fn height(t: vec2<i32>) -> f32 {
     let n = vec2<i32>(i32(d.dims.x), i32(d.dims.y));
     let c = clamp(t, vec2<i32>(0, 0), n - vec2<i32>(1, 1));
-    return min(textureLoad(hmap, c, 0).r, d.zs.w);
+    return min(bitcast<f32>(textureLoad(hmap, c, 0).r), d.zs.w);
 }
 
 // węzeł siatki wyświetlania -> piksel tekstury

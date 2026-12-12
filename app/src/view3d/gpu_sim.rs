@@ -18,7 +18,9 @@ use glam::Mat4;
 use super::renderer::{COLOR_FORMAT, DEPTH_FORMAT, SAMPLES};
 
 /// Wysokość materiału (liczba w każdym pikselu) i bufor głębokości do wyboru najniższej.
-const HEIGHT_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::R32Float;
+/// Bity liczby f32 w teksturze całkowitej: do R32Float przez OpenGL (bez rozszerzenia
+/// color_buffer_float) nie da się rysować, a R32Uint jest zawsze dostępna.
+const HEIGHT_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::R32Uint;
 const HDEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 /// Odcinków w jednym buforze instancji (24 B każdy → 24 MB).
 const INST_CHUNK: usize = 1 << 20;
@@ -188,7 +190,7 @@ impl GpuSim {
                     binding: 1,
                     visibility: wgpu::ShaderStages::VERTEX,
                     ty: wgpu::BindingType::Texture {
-                        sample_type: wgpu::TextureSampleType::Float { filterable: false },
+                        sample_type: wgpu::TextureSampleType::Uint,
                         view_dimension: wgpu::TextureViewDimension::D2,
                         multisampled: false,
                     },
@@ -482,7 +484,7 @@ impl GpuSim {
                 ops: wgpu::Operations {
                     // wysokość startowa = góra materiału
                     load: if self.clear {
-                        wgpu::LoadOp::Clear(wgpu::Color { r: b.top, g: 0.0, b: 0.0, a: 1.0 })
+                        wgpu::LoadOp::Clear(wgpu::Color { r: (b.top as f32).to_bits() as f64, g: 0.0, b: 0.0, a: 1.0 })
                     } else {
                         wgpu::LoadOp::Load
                     },
