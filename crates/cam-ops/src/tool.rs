@@ -98,6 +98,9 @@ pub struct Tool {
     pub flute_length: f64,
     pub flutes: u32,
     pub shank_diameter: f64,
+    /// Wysięg z oprawki: ile frez wystaje z nakrętki [mm]; 0 = nie podano
+    /// (nie sprawdzamy, czy nakrętka uderzy w materiał).
+    pub stickout: f64,
     // --- domyślne parametry skrawania ---
     pub rpm: f64,
     /// Posuw roboczy [mm/min].
@@ -125,6 +128,7 @@ impl Default for Tool {
             flute_length: 20.0,
             flutes: 2,
             shank_diameter: 6.0,
+            stickout: 0.0,
             rpm: 18000.0,
             feed: 1200.0,
             plunge_feed: 300.0,

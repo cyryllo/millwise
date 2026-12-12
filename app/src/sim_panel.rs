@@ -613,13 +613,20 @@ impl SimState {
         }
     }
 
-    pub fn display<'a>(&'a self, doc: &Document, lib: &ToolLibrary) -> Option<SimDisplay<'a>> {
+    pub fn display<'a>(&'a self, doc: &Document, lib: &ToolLibrary, machine: Option<&cam_post::Machine>) -> Option<SimDisplay<'a>> {
+        // oprawka bieżącego narzędzia: (wysięg, promień, wysokość nakrętki)
+        let holder_of = |t: &cam_ops::Tool| {
+            let (d, h) = machine?.holder_size()?;
+            (t.stickout > 0.0).then_some((t.stickout, d * 0.5, h))
+        };
+        let mut holder = None;
         if self.engine.instant() && !self.timeline.is_empty() {
             let tool = if self.show_tool {
                 self.timeline_pos().and_then(|(k, p)| {
                     let oi = self.timeline[k].op;
                     let (doc_i, _) = self.ops.get(oi)?;
                     let t = lib.get(doc.ops.get(*doc_i)?.tool_id)?;
+                    holder = holder_of(t);
                     Some((p, t.diameter * 0.5, t.flute_length, op_color(*doc_i)))
                 })
             } else {
@@ -633,6 +640,7 @@ impl SimState {
                 top: 0.0,
                 bottom: -doc.stock.thickness as f32,
                 tool,
+                holder,
                 show_material: gpu && self.show_material,
                 show_paths: self.show_paths,
                 show_rapids: self.show_rapids,
@@ -666,6 +674,7 @@ impl SimState {
             frame.pos.and_then(|(p, oi)| {
                 let (doc_i, _) = self.ops.get(oi)?;
                 let t = lib.get(doc.ops.get(*doc_i)?.tool_id)?;
+                holder = holder_of(t);
                 Some((p, t.diameter * 0.5, t.flute_length, op_color(*doc_i)))
             })
         } else {
@@ -677,6 +686,7 @@ impl SimState {
             top: 0.0,
             bottom: -doc.stock.thickness as f32,
             tool,
+            holder,
             show_material: self.show_material,
             show_paths: self.show_paths,
             show_rapids: self.show_rapids,

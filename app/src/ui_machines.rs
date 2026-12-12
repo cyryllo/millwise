@@ -2,7 +2,7 @@
 
 use cam_i18n::tr;
 use crate::icons;
-use cam_post::{Controller, HomeCorner, Machine, MachineKind, MachineLibrary, SpindleKind, ToolChange};
+use cam_post::{Controller, HolderKind, HomeCorner, Machine, MachineKind, MachineLibrary, SpindleKind, ToolChange};
 use eframe::egui::{self, Color32, Pos2, Rect, RichText, Stroke, StrokeKind};
 
 const ACCENT: Color32 = Color32::from_rgb(61, 127, 224);
@@ -24,6 +24,12 @@ pub struct MachinesWindow {
 }
 
 impl MachinesWindow {
+    /// Otwiera okno na karcie „Wrzeciono i narzędzia” (dla programisty / zrzutów ekranu).
+    pub fn open_spindle(&mut self) {
+        self.open = true;
+        self.tab = Tab::Spindle;
+    }
+
     /// `part` — wymiary półfabrykatu (do porównania z polem roboczym).
     /// Zwraca true, jeśli biblioteka maszyn się zmieniła.
     pub fn show(&mut self, ctx: &egui::Context, lib: &mut MachineLibrary, part: Option<(f64, f64)>) -> bool {
@@ -299,6 +305,39 @@ fn spindle(ui: &mut egui::Ui, m: &mut Machine) -> bool {
         ch |= num(ui, tr!("Obroty maks."), &mut m.rpm_max, 0.0..=100000.0, 100.0, tr!(" obr/min"));
         ch |= num(ui, tr!("Czas rozpędzania"), &mut m.spindle_delay, 0.0..=60.0, 0.1, " s");
     });
+    ui.add_space(6.0);
+    ui.strong(tr!("Oprawka (nakrętka tulejki)"));
+    ui.horizontal(|ui| {
+        for h in HolderKind::ALL {
+            if ui.selectable_value(&mut m.holder, h, h.label()).changed() {
+                if let Some((d, len)) = h.nut_size() {
+                    m.holder_diameter = d;
+                    m.holder_height = len;
+                }
+                ch = true;
+            }
+        }
+    });
+    let hint = if m.holder == HolderKind::None {
+        tr!("Bez oprawki Millwise nie sprawdza, czy nakrętka może uderzyć w materiał.")
+    } else {
+        tr!("Nakrętka jest szersza niż frez — jeśli frez zejdzie w materiał głębiej, niż wystaje z nakrętki, nakrętka uderzy w materiał. Ile frez wystaje, podajesz przy narzędziu.")
+    };
+    ui.label(egui::RichText::new(hint).small().weak());
+    if m.holder != HolderKind::None {
+        let custom = m.holder == HolderKind::Custom;
+        egui::Grid::new("m_holder").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
+            ui.label(tr!("Średnica nakrętki"));
+            ch |= ui.add_enabled(custom, egui::DragValue::new(&mut m.holder_diameter).range(1.0..=200.0).speed(0.5).suffix(" mm").max_decimals(2)).changed();
+            ui.end_row();
+            ui.label(tr!("Wysokość nakrętki"));
+            ch |= ui.add_enabled(custom, egui::DragValue::new(&mut m.holder_height).range(0.0..=200.0).speed(0.5).suffix(" mm").max_decimals(2)).changed();
+            ui.end_row();
+        });
+        if !custom {
+            ui.label(egui::RichText::new(tr!("Typowe wymiary nakrętki standardowej (DIN 6499). Inna nakrętka (np. mini albo szybkoobrotowa)? Wybierz „Własna” i wpisz jej wymiary.")).small().weak());
+        }
+    }
     ui.add_space(6.0);
     ui.strong(tr!("Zmiana narzędzia"));
     ui.horizontal(|ui| {

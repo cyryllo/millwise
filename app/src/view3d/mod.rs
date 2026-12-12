@@ -162,7 +162,7 @@ impl View3D {
             renderer.upload_progress_lines(&rs.device, &rs.queue, &lines);
             self.progress_key = pkey;
         }
-        let tool_lines = sim.and_then(|s| s.tool).map(|(p, r, len, col)| tool_outline(p, r, len, col)).unwrap_or_default();
+        let tool_lines = sim.and_then(|s| s.tool.map(|t| (t, s.holder))).map(|((p, r, len, col), h)| tool_outline(p, r, len, col, h)).unwrap_or_default();
         renderer.upload_dynamic_lines(&rs.device, &rs.queue, &tool_lines);
 
         if std::mem::take(&mut self.bottom_view) {
@@ -332,6 +332,8 @@ pub struct SimDisplay<'a> {
     pub key: (u64, u64),
     /// Narzędzie: czubek, promień, długość części roboczej, kolor.
     pub tool: Option<(cam_ops::P3, f64, f64, Color32)>,
+    /// Oprawka narzędzia: wysięg, promień i wysokość nakrętki [mm].
+    pub holder: Option<(f64, f64, f64)>,
     pub show_material: bool,
     pub show_paths: bool,
     pub show_rapids: bool,
@@ -604,8 +606,9 @@ fn sim_mesh_chunks(
     n
 }
 
-/// Sylwetka narzędzia z linii: okręgi na czubku i końcu ostrzy, tworzące, oś.
-fn tool_outline(tip: cam_ops::P3, r: f64, len: f64, color: Color32) -> Vec<LineVertex> {
+/// Sylwetka narzędzia z linii: okręgi na czubku i końcu ostrzy, tworzące, oś;
+/// z oprawką także nakrętka (czerwona, gdy schodzi poniżej góry materiału, Z 0).
+fn tool_outline(tip: cam_ops::P3, r: f64, len: f64, color: Color32, holder: Option<(f64, f64, f64)>) -> Vec<LineVertex> {
     let mut out = Vec::new();
     let col = lin(color);
     let shank = lin(Color32::from_gray(150));
@@ -620,17 +623,34 @@ fn tool_outline(tip: cam_ops::P3, r: f64, len: f64, color: Color32) -> Vec<LineV
             line(out, t + Vec3::new(rr * a0.cos(), rr * a0.sin(), z), t + Vec3::new(rr * a1.cos(), rr * a1.sin(), z), c);
         }
     };
+    // chwyt sięga do nakrętki (z oprawką) albo umownie trochę ponad ostrza
+    let holder = holder.filter(|h| h.0 > 0.0 && h.1 > 0.0);
+    let shank_top = holder.map_or(len * 1.8, |h| (h.0 as f32).max(len));
     ring(0.0, r, col, &mut out);
     ring(len, r, col, &mut out);
-    ring(len + len * 0.8, r * 0.9, shank, &mut out);
+    ring(shank_top, r * 0.9, shank, &mut out);
     for k in 0..4 {
         let a = k as f32 * std::f32::consts::FRAC_PI_2;
         let o = Vec3::new(r * a.cos(), r * a.sin(), 0.0);
         line(&mut out, t + o, t + o + Vec3::Z * len, col);
         let o2 = o * 0.9;
-        line(&mut out, t + o2 + Vec3::Z * len, t + o2 + Vec3::Z * (len * 1.8), shank);
+        line(&mut out, t + o2 + Vec3::Z * len, t + o2 + Vec3::Z * shank_top, shank);
     }
-    line(&mut out, t, t + Vec3::Z * len * 2.2, lin(Color32::from_rgb(235, 90, 70)));
+    let mut axis_top = len * 2.2;
+    if let Some((s, hr, hh)) = holder {
+        let (s, hr, hh) = (s as f32, hr as f32, (hh as f32).max(1.0));
+        let hit = t.z + s < -1e-3;
+        let c = lin(if hit { Color32::from_rgb(235, 80, 70) } else { Color32::from_gray(185) });
+        ring(s, hr, c, &mut out);
+        ring(s + hh, hr, c, &mut out);
+        for k in 0..8 {
+            let a = k as f32 * std::f32::consts::FRAC_PI_4;
+            let o = Vec3::new(hr * a.cos(), hr * a.sin(), 0.0);
+            line(&mut out, t + o + Vec3::Z * s, t + o + Vec3::Z * (s + hh), c);
+        }
+        axis_top = axis_top.max(s + hh + 4.0);
+    }
+    line(&mut out, t, t + Vec3::Z * axis_top, lin(Color32::from_rgb(235, 90, 70)));
     out
 }
 

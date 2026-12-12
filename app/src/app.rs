@@ -313,6 +313,7 @@ impl CamApp {
                     }
                     "tools" => app.tools_window.open = true,
                     "machines" => app.machines_window.open = true,
+                    "spindle" => app.machines_window.open_spindle(),
                     "macros" => app.macros_window.open = true,
                     "about" => app.about_open = true,
                     "keys" => app.shortcuts_open = true,
@@ -3142,7 +3143,7 @@ impl eframe::App for CamApp {
             let mut close = false;
             egui::CentralPanel::no_frame().show(ui, |ui| {
                 let rect = ui.available_rect_before_wrap();
-                let display = self.sim.display(&self.doc, &self.tools);
+                let display = self.sim.display(&self.doc, &self.tools, self.machines.active());
                 close = self.view3d.ui(ui, rect, frame, &self.doc, display.as_ref(), ViewKind::Simulation);
             });
             if close {
@@ -3274,7 +3275,8 @@ impl eframe::App for CamApp {
         }
 
         let used: Vec<u32> = self.doc.ops.iter().map(|o| o.tool_id).collect();
-        if self.tools_window.show(&ctx, &mut self.tools, &used) {
+        let holder = self.machines.active().and_then(|m| m.holder_size().map(|(d, h)| (m.holder.label(), d, h)));
+        if self.tools_window.show(&ctx, &mut self.tools, &used, holder) {
             self.save_tools();
             self.doc.ops_dirty = true;
         }

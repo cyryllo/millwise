@@ -375,6 +375,15 @@ length, the number of flutes, and **cutting data** per material:
 speed, feed, plunge feed, step down and step-over. The drawing in the window
 shows the real shape of the tool.
 
+**Stick-out from holder** is how far the cutter protrudes from the collet nut
+once clamped (measure from the bottom of the nut to the tip). The nut itself
+is set per machine in **Machines → Spindle and tools → Tool holder**: ER11,
+ER16, ER20, ER25 (typical standard nut sizes) or your own diameter and height.
+When an operation goes deeper below the top of the material than the cutter
+sticks out (with 1 mm to spare), the operation gets a warning that the nut
+may hit the material, and the simulation draws the nut above the cutter.
+0 means the stick-out is not checked.
+
 On the first start the library gets a **basic set**: flat, ball and V cutters
 and drills in 3, 4 and 6 mm, an engraving cutter and a tapered ball cutter.
 Projects keep copies of the tools they use; when you open a project with

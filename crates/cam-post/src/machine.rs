@@ -114,6 +114,46 @@ impl SpindleKind {
     }
 }
 
+/// Oprawka wrzeciona (nakrętka tulejki ER albo własna).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum HolderKind {
+    /// Bez oprawki — nie sprawdzamy, czy nakrętka uderzy w materiał.
+    None,
+    #[default]
+    Er11,
+    Er16,
+    Er20,
+    Er25,
+    /// Własne wymiary.
+    Custom,
+}
+
+impl HolderKind {
+    pub const ALL: [HolderKind; 6] = [HolderKind::None, HolderKind::Er11, HolderKind::Er16, HolderKind::Er20, HolderKind::Er25, HolderKind::Custom];
+
+    pub fn label(&self) -> &'static str {
+        match self {
+            HolderKind::None => tr!("Brak"),
+            HolderKind::Er11 => "ER11",
+            HolderKind::Er16 => "ER16",
+            HolderKind::Er20 => "ER20",
+            HolderKind::Er25 => "ER25",
+            HolderKind::Custom => tr!("Własna"),
+        }
+    }
+
+    /// Typowe wymiary nakrętki standardowej (DIN 6499): (średnica, wysokość) [mm].
+    pub fn nut_size(&self) -> Option<(f64, f64)> {
+        match self {
+            HolderKind::Er11 => Some((19.0, 11.5)),
+            HolderKind::Er16 => Some((28.0, 17.5)),
+            HolderKind::Er20 => Some((34.0, 19.5)),
+            HolderKind::Er25 => Some((42.0, 20.0)),
+            HolderKind::None | HolderKind::Custom => None,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Machine {
@@ -146,6 +186,11 @@ pub struct Machine {
     pub tool_change: ToolChange,
     /// Pozycja zmiany narzędzia (współrzędne maszyny, G53).
     pub tool_change_pos: Option<[f64; 3]>,
+    /// Oprawka wrzeciona: rodzaj i wymiary nakrętki [mm] (ile frez z niej
+    /// wystaje, zapisane jest przy narzędziu).
+    pub holder: HolderKind,
+    pub holder_diameter: f64,
+    pub holder_height: f64,
     pub coolant_mist: bool,
     pub coolant_flood: bool,
     pub probe: bool,
@@ -220,6 +265,9 @@ impl Default for Machine {
             spindle_delay: 2.0,
             tool_change: ToolChange::ManualPause,
             tool_change_pos: None,
+            holder: HolderKind::Er11,
+            holder_diameter: 19.0,
+            holder_height: 11.5,
             coolant_mist: false,
             coolant_flood: false,
             probe: false,
@@ -240,6 +288,11 @@ impl Default for Machine {
 }
 
 impl Machine {
+    /// Wymiary nakrętki oprawki (średnica, wysokość) [mm]; `None` = bez oprawki.
+    pub fn holder_size(&self) -> Option<(f64, f64)> {
+        (self.holder != HolderKind::None && self.holder_diameter > 0.0).then_some((self.holder_diameter, self.holder_height.max(0.0)))
+    }
+
     pub fn summary(&self) -> String {
         format!(
             "{} · {} × {} × {}",
@@ -324,6 +377,9 @@ impl MachineLibrary {
             rapid_z: 6000.0,
             spindle: SpindleKind::Vfd,
             tool_change: ToolChange::Automatic,
+            holder: HolderKind::Er20,
+            holder_diameter: 34.0,
+            holder_height: 19.5,
             extension: "ngc".into(),
             ..Machine::default()
         });

@@ -758,7 +758,7 @@ impl Document {
                     result.warnings.push(tr!("Część konturów operacji nie istnieje").into());
                 }
                 if let Some(m) = machine {
-                    check_machine(op, &result.toolpath, m, &mut result.warnings);
+                    check_machine(op, tool, &result.toolpath, m, &mut result.warnings);
                 }
                 // na rysunku (widok strony A) ścieżka strony B odbita z powrotem
                 let display = match flip {
@@ -1320,7 +1320,34 @@ impl Document {
 }
 
 /// Ostrzeżenia wynikające z możliwości maszyny.
-fn check_machine(op: &Operation, tp: &cam_ops::Toolpath, m: &Machine, warnings: &mut Vec<String>) {
+/// Zapas między nakrętką oprawki a górą materiału, poniżej którego ostrzegamy [mm].
+const HOLDER_MARGIN: f64 = 1.0;
+
+/// Czy nakrętka oprawki może uderzyć w materiał: najniższy punkt ścieżki roboczej
+/// leży pod górą materiału głębiej niż frez wystaje z oprawki (minus zapas).
+/// Wersja prosta — bez geometrii materiału obok freza. Zwraca głębokość [mm].
+fn holder_hit_depth(op: &Operation, tool: &cam_ops::Tool, tp: &cam_ops::Toolpath, m: &Machine) -> Option<f64> {
+    if tool.stickout <= 0.0 || m.holder_size().is_none() {
+        return None;
+    }
+    let lowest = tp.moves.iter().filter(|mv| !matches!(mv, cam_ops::Move::Rapid(_))).map(|mv| mv.end().z).fold(f64::INFINITY, f64::min);
+    if !lowest.is_finite() {
+        return None;
+    }
+    // góra materiału: Z 0 (albo wyżej, gdy operacja zaczyna się nad zerem)
+    let depth = op.cut.top_z.max(0.0) - lowest;
+    (depth > tool.stickout - HOLDER_MARGIN + 1e-6).then_some(depth)
+}
+
+fn check_machine(op: &Operation, tool: &cam_ops::Tool, tp: &cam_ops::Toolpath, m: &Machine, warnings: &mut Vec<String>) {
+    if let Some(depth) = holder_hit_depth(op, tool, tp, m) {
+        warnings.push(tr!(
+            "Frez zejdzie {:.1} mm pod górę materiału, a wystaje z oprawki tylko {:.1} mm — nakrętka może uderzyć w materiał. Wysuń frez co najmniej na {:.0} mm albo obrabiaj płycej.",
+            depth,
+            tool.stickout,
+            (depth + 2.0).ceil()
+        ));
+    }
     if op.cut.feed > m.max_feed_xy + 1e-6 {
         warnings.push(tr!("Posuw {} mm/min większy niż maks. maszyny ({})", op.cut.feed, m.max_feed_xy));
     }
@@ -1385,6 +1412,35 @@ mod placement_tests {
         assert_eq!(at(1), Vec2::new(110.0, 0.0), "drugi obok pierwszego");
         assert_eq!(at(2), Vec2::new(0.0, 60.0), "trzeci się nie mieści — rząd wyżej");
         assert_eq!(at(3), Vec2::new(110.0, 60.0), "czwarty obok trzeciego");
+    }
+
+    #[test]
+    fn holder_nut_below_the_stock_top_is_reported() {
+        let mut d = rect_doc("a.dxf", 0.0, 0.0, 60.0, 40.0);
+        let mut lib = ToolLibrary::with_defaults();
+        lib.tools[0].stickout = 20.0;
+        let tool_id = lib.tools[0].id;
+        let cut = cam_ops::CutParams { depth: 25.0, step_down: 5.0, ..Default::default() };
+        d.add_op(Operation { side: cam_ops::Side::A, name: "k".into(), enabled: true, kind: cam_ops::OpKind::Pocket(Default::default()), tool_id, cut, contours: vec![0] });
+        let mut m = cam_post::Machine::default();
+        let hits = |d: &mut Document, lib: &ToolLibrary, m: &cam_post::Machine| {
+            d.regenerate(lib, Some(m));
+            let c = d.op_cache[0].as_ref().unwrap();
+            assert!(!c.result.toolpath.moves.is_empty());
+            c.result.warnings.iter().any(|w| w.contains("oprawki"))
+        };
+        assert!(hits(&mut d, &lib, &m), "25 mm w głąb, frez wystaje 20 mm");
+        // 18.5 mm: w zapasie 1 mm — jeszcze bez ostrzeżenia; 19.5 mm — już z ostrzeżeniem
+        d.ops[0].cut.depth = 18.5;
+        assert!(!hits(&mut d, &lib, &m));
+        d.ops[0].cut.depth = 19.5;
+        assert!(hits(&mut d, &lib, &m));
+        // bez oprawki albo bez podanego wysięgu nic nie sprawdzamy
+        m.holder = cam_post::HolderKind::None;
+        assert!(!hits(&mut d, &lib, &m));
+        m.holder = cam_post::HolderKind::Er16;
+        lib.tools[0].stickout = 0.0;
+        assert!(!hits(&mut d, &lib, &m));
     }
 }
 

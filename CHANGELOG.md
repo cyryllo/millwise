@@ -6,6 +6,19 @@ Version numbers:
 - the **second number** goes up with every release that adds features;
 - the **third number** goes up for releases that only fix bugs.
 
+## Unreleased
+
+### Added
+
+- **Tool holder and stick-out:** in **Machines → Spindle and tools** you pick
+  the collet nut of the spindle (ER11, ER16, ER20, ER25 with typical sizes, or
+  your own diameter and height), and each tool gets a **stick-out from
+  holder** — how far the cutter protrudes from the nut. An operation that
+  goes deeper below the top of the material than the stick-out gets a warning
+  that the nut may hit the material, also in 2.5D (deep pockets, profiles
+  next to walls). The tool drawing and the simulation show the nut. Tools
+  without a stick-out (0) are not checked.
+
 ## 0.9.5 (2026-12-12)
 
 ### Added

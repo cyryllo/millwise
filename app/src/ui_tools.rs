@@ -9,6 +9,10 @@ use eframe::egui::{self, Color32, Pos2, Rect, RichText, Stroke, StrokeKind};
 const ACCENT: Color32 = Color32::from_rgb(61, 127, 224);
 const DIM_D: Color32 = Color32::from_rgb(90, 220, 120);
 const DIM_L: Color32 = Color32::from_rgb(240, 180, 80);
+const DIM_W: Color32 = Color32::from_rgb(110, 190, 255);
+
+/// Oprawka aktywnej maszyny do rysunku freza: nazwa, średnica i wysokość nakrętki [mm].
+pub type HolderView = Option<(&'static str, f64, f64)>;
 
 #[derive(Default)]
 pub struct ToolsWindow {
@@ -57,7 +61,7 @@ impl ToolsWindow {
     }
 
     /// Zwraca true, jeśli biblioteka została zmieniona.
-    pub fn show(&mut self, ctx: &egui::Context, lib: &mut ToolLibrary, used: &[u32]) -> bool {
+    pub fn show(&mut self, ctx: &egui::Context, lib: &mut ToolLibrary, used: &[u32], holder: HolderView) -> bool {
         if !self.open {
             return false;
         }
@@ -161,7 +165,7 @@ impl ToolsWindow {
                             }
                         });
                         ui.add_space(8.0);
-                        big_drawing(ui, t);
+                        big_drawing(ui, t, holder);
                     });
                     ui.separator();
                     // --- parametry ---
@@ -233,12 +237,34 @@ fn kind_button(ui: &mut egui::Ui, k: &ToolKind, active: bool) -> egui::Response 
 }
 
 /// Duży rysunek freza z wymiarami Ø i długości ostrzy.
-fn big_drawing(ui: &mut egui::Ui, t: &Tool) {
+fn big_drawing(ui: &mut egui::Ui, t: &Tool, holder: HolderView) {
     let (rect, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 300.0), egui::Sense::hover());
     let p = ui.painter();
     p.rect(rect, 8.0, Color32::from_rgb(27, 29, 33), Stroke::new(1.0, Color32::from_rgb(44, 48, 54)), StrokeKind::Inside);
-    let draw_rect = Rect::from_center_size(rect.center() - egui::vec2(10.0, 12.0), egui::vec2(100.0, 250.0));
+    // z oprawką: frez trochę niżej i mniejszy, nad nim nakrętka
+    let holder = holder.filter(|_| t.stickout > 0.0);
+    let draw_rect = match holder {
+        Some(_) => Rect::from_center_size(rect.center() + egui::vec2(-10.0, 6.0), egui::vec2(100.0, 226.0)),
+        None => Rect::from_center_size(rect.center() - egui::vec2(10.0, 12.0), egui::vec2(100.0, 250.0)),
+    };
     let (cut, whole) = icons::draw_tool(p, draw_rect, &t.kind);
+    if let Some((name, d, _)) = holder {
+        // nakrętka na chwycie (rysunek poglądowy, nie w skali): szerokość według Ø nakrętki do Ø freza
+        let w = (cut.width() * (d / t.diameter.max(0.1)) as f32).clamp(cut.width() + 14.0, 120.0);
+        let bottom = whole.top() + whole.height() * 0.22;
+        let nut = Rect::from_min_max(Pos2::new(whole.center().x - w * 0.5, bottom - 32.0), Pos2::new(whole.center().x + w * 0.5, bottom));
+        let body = Rect::from_min_max(Pos2::new(nut.left() + w * 0.12, rect.top() + 8.0), Pos2::new(nut.right() - w * 0.12, nut.top()));
+        p.rect_filled(body, 2.0, Color32::from_rgb(70, 75, 82));
+        p.rect(nut, 4.0, Color32::from_rgb(105, 111, 120), Stroke::new(1.0, Color32::from_rgb(150, 156, 165)), StrokeKind::Inside);
+        p.text(Pos2::new(nut.right() + 8.0, nut.center().y), egui::Align2::LEFT_CENTER, format!("{name} Ø{}", trim(d)), egui::FontId::proportional(12.0), Color32::from_gray(200));
+        // W: od dołu nakrętki do czubka
+        let x = nut.left().min(cut.left()) - 16.0;
+        let st = Stroke::new(1.2, DIM_W);
+        p.line_segment([Pos2::new(x, nut.bottom()), Pos2::new(x, whole.bottom())], st);
+        p.line_segment([Pos2::new(x - 5.0, nut.bottom()), Pos2::new(x + 5.0, nut.bottom())], st);
+        p.line_segment([Pos2::new(x - 5.0, whole.bottom()), Pos2::new(x + 5.0, whole.bottom())], st);
+        p.text(Pos2::new(x - 7.0, (nut.bottom() + whole.bottom()) * 0.5), egui::Align2::RIGHT_CENTER, format!("W {}", trim(t.stickout)), egui::FontId::proportional(13.0), DIM_W);
+    }
     // Ø
     let y = whole.bottom() + 10.0;
     let st = Stroke::new(1.2, DIM_D);
@@ -297,6 +323,7 @@ fn params(ui: &mut egui::Ui, t: &mut Tool, preset: &mut Option<usize>) -> bool {
         changed |= row(ui, tr!("Średnica"), &mut t.diameter, 0.01..=200.0, 0.01, " mm", Some(DIM_D));
         changed |= row(ui, tr!("Długość ostrzy"), &mut t.flute_length, 0.1..=300.0, 0.1, " mm", Some(DIM_L));
         changed |= row(ui, tr!("Średnica chwytu"), &mut t.shank_diameter, 0.1..=100.0, 0.01, " mm", None);
+        changed |= row(ui, tr!("Wysięg z oprawki"), &mut t.stickout, 0.0..=300.0, 0.5, " mm", Some(DIM_W));
         ui.label(tr!("Liczba ostrzy"));
         let mut f = t.flutes as f64;
         if ui.add(egui::DragValue::new(&mut f).range(1.0..=12.0).speed(0.05).max_decimals(0)).changed() {
@@ -331,6 +358,10 @@ fn params(ui: &mut egui::Ui, t: &mut Tool, preset: &mut Option<usize>) -> bool {
             ui.end_row();
         }
     });
+    ui.label(RichText::new(tr!("Wysięg: ile frez wystaje z nakrętki po założeniu — zmierz od dołu nakrętki do czubka. 0 = nie sprawdzaj, czy nakrętka uderzy w materiał.")).small().weak());
+    if t.stickout > 0.0 && t.stickout < t.flute_length {
+        ui.label(RichText::new(tr!("⚠ Wysięg krótszy niż ostrza ({} mm) — frez tnie najwyżej na {} mm.", trim(t.flute_length), trim(t.stickout))).small().color(DIM_L));
+    }
 
     ui.add_space(8.0);
     ui.strong(tr!("Parametry skrawania dla materiału"));
