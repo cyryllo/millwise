@@ -181,6 +181,8 @@ pub struct CamApp {
 impl CamApp {
     pub fn new(cc: &eframe::CreationContext<'_>, files: Vec<PathBuf>) -> Self {
         cc.egui_ctx.set_visuals(egui::Visuals::dark());
+        // paski przewijania obok treści, nie na niej (pływające zasłaniały napisy przy prawej krawędzi)
+        cc.egui_ctx.all_styles_mut(|st| st.spacing.scroll = egui::style::ScrollStyle::solid());
         let (mut tools, mut tools_warning) = storage::load_tools();
         // biblioteka sprzed zestawu podstawowego: brakujące narzędzia dochodzą raz
         let mut tools_info = None;
