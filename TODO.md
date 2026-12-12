@@ -58,6 +58,17 @@ krzywych 2D, symulacja na GPU i „Ścieżki”. W projekcie jest zawsze jeden m
       uwzględnieniem grubości ścianek płytki i średnicy narzędzia. Wybór
       narożnika (lewy przód itd.), wymiary płytki zapisane z maszyną, jak
       grubość płytki sondy Z.
+- [ ] Sonda stała na stole (czujnik długości narzędzia, pomysł użytkownika,
+      2026-12-12) — trzeci rodzaj obok płytki Z i sondy XYZ. Czujnik
+      przykręcony w stałym miejscu stołu: pozycja X/Y w układzie maszyny
+      (G53), zapisana przy maszynie. Pierwszy raz: kalibracja — pomiar
+      frezem na czujniku i na materiale (płytką albo zerem Z), z tego offset
+      między czujnikiem a powierzchnią materiału / stołem. Potem przy zmianie
+      narzędzia: odjazd nad czujnik (G53), szybki dojazd, pomiar i przeliczenie
+      zera Z dla nowego freza z różnicy wysokości styku (bez kładzenia płytki
+      na materiale). Uwaga na materiały o różnej grubości — offset liczony
+      względem stołu albo zera Z ustawionego dla bieżącego materiału; makieta
+      przed kodem.
 
 **Paczki i program**
 
