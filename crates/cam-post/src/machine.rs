@@ -124,12 +124,15 @@ pub enum HolderKind {
     Er16,
     Er20,
     Er25,
+    /// Nakrętka Kress / AMB (530 FM, 800 FME, 800 FME-Q, 1050 FME-1), M18×1,5, klucz 17.
+    Kress,
     /// Własne wymiary.
     Custom,
 }
 
 impl HolderKind {
-    pub const ALL: [HolderKind; 6] = [HolderKind::None, HolderKind::Er11, HolderKind::Er16, HolderKind::Er20, HolderKind::Er25, HolderKind::Custom];
+    pub const ALL: [HolderKind; 7] =
+        [HolderKind::None, HolderKind::Er11, HolderKind::Er16, HolderKind::Er20, HolderKind::Er25, HolderKind::Kress, HolderKind::Custom];
 
     pub fn label(&self) -> &'static str {
         match self {
@@ -138,17 +141,20 @@ impl HolderKind {
             HolderKind::Er16 => "ER16",
             HolderKind::Er20 => "ER20",
             HolderKind::Er25 => "ER25",
+            HolderKind::Kress => "Kress / AMB",
             HolderKind::Custom => tr!("Własna"),
         }
     }
 
-    /// Typowe wymiary nakrętki standardowej (DIN 6499): (średnica, wysokość) [mm].
+    /// Typowe wymiary nakrętki: (średnica, wysokość) [mm] — ER: nakrętki standardowe
+    /// (DIN 6499), Kress / AMB: nakrętka oryginalna (Ø21,8 × 20,1 mm).
     pub fn nut_size(&self) -> Option<(f64, f64)> {
         match self {
             HolderKind::Er11 => Some((19.0, 11.5)),
             HolderKind::Er16 => Some((28.0, 17.5)),
             HolderKind::Er20 => Some((34.0, 19.5)),
             HolderKind::Er25 => Some((42.0, 20.0)),
+            HolderKind::Kress => Some((21.8, 20.1)),
             HolderKind::None | HolderKind::Custom => None,
         }
     }

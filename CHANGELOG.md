@@ -11,7 +11,8 @@ Version numbers:
 ### Added
 
 - **Tool holder and stick-out:** in **Machines → Spindle and tools** you pick
-  the collet nut of the spindle (ER11, ER16, ER20, ER25 with typical sizes, or
+  the collet nut of the spindle (ER11, ER16, ER20, ER25 with typical sizes,
+  the Kress / AMB nut of the 530 FM, 800 FME, 800 FME-Q and 1050 FME-1, or
   your own diameter and height), and each tool gets a **stick-out from
   holder** — how far the cutter protrudes from the nut. An operation that
   goes deeper below the top of the material than the stick-out gets a warning

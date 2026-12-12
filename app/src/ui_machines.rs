@@ -309,7 +309,11 @@ fn spindle(ui: &mut egui::Ui, m: &mut Machine) -> bool {
     ui.strong(tr!("Oprawka (nakrętka tulejki)"));
     ui.horizontal(|ui| {
         for h in HolderKind::ALL {
-            if ui.selectable_value(&mut m.holder, h, h.label()).changed() {
+            let mut r = ui.selectable_value(&mut m.holder, h, h.label());
+            if h == HolderKind::Kress {
+                r = r.on_hover_text(tr!("Nakrętka Kress / AMB: 530 FM, 800 FME, 800 FME-Q, 1050 FME-1 (nie 1050 FME-P)"));
+            }
+            if r.changed() {
                 if let Some((d, len)) = h.nut_size() {
                     m.holder_diameter = d;
                     m.holder_height = len;
@@ -335,7 +339,11 @@ fn spindle(ui: &mut egui::Ui, m: &mut Machine) -> bool {
             ui.end_row();
         });
         if !custom {
-            ui.label(egui::RichText::new(tr!("Typowe wymiary nakrętki standardowej (DIN 6499). Inna nakrętka (np. mini albo szybkoobrotowa)? Wybierz „Własna” i wpisz jej wymiary.")).small().weak());
+            ui.label(egui::RichText::new(if m.holder == HolderKind::Kress {
+                tr!("Wymiary oryginalnej nakrętki Kress / AMB (530 FM, 800 FME, 800 FME-Q, 1050 FME-1). Inna nakrętka? Wybierz „Własna” i wpisz jej wymiary.")
+            } else {
+                tr!("Typowe wymiary nakrętki standardowej (DIN 6499). Inna nakrętka (np. mini albo szybkoobrotowa)? Wybierz „Własna” i wpisz jej wymiary.")
+            }).small().weak());
         }
     }
     ui.add_space(6.0);

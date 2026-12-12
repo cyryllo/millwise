@@ -376,7 +376,8 @@ kształt frezu.
 **Wysięg z oprawki** to długość, na jaką frez wystaje z nakrętki tulejki po
 założeniu (mierzona od dołu nakrętki do czubka). Samą nakrętkę ustawiasz przy
 maszynie w **Maszyny → Wrzeciono i narzędzia → Oprawka**: ER11, ER16, ER20,
-ER25 (typowe wymiary nakrętek standardowych) albo własna średnica i wysokość.
+ER25 (typowe wymiary nakrętek standardowych), nakrętka Kress / AMB (530 FM,
+800 FME, 800 FME-Q, 1050 FME-1) albo własna średnica i wysokość.
 Gdy operacja schodzi pod górę materiału głębiej, niż frez wystaje (z zapasem
 1 mm), operacja dostaje ostrzeżenie, że nakrętka może uderzyć w materiał, a
 symulacja rysuje nakrętkę nad frezem. 0 oznacza, że wysięg nie jest

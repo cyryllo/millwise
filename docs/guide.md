@@ -378,7 +378,8 @@ shows the real shape of the tool.
 **Stick-out from holder** is how far the cutter protrudes from the collet nut
 once clamped (measure from the bottom of the nut to the tip). The nut itself
 is set per machine in **Machines → Spindle and tools → Tool holder**: ER11,
-ER16, ER20, ER25 (typical standard nut sizes) or your own diameter and height.
+ER16, ER20, ER25 (typical standard nut sizes), the Kress / AMB nut (530 FM,
+800 FME, 800 FME-Q, 1050 FME-1) or your own diameter and height.
 When an operation goes deeper below the top of the material than the cutter
 sticks out (with 1 mm to spare), the operation gets a warning that the nut
 may hit the material, and the simulation draws the nut above the cutter.
