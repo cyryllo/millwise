@@ -159,6 +159,10 @@ pub struct ControlTab {
     view_pitch: f64,
     /// Czy przy ostatniej klatce znane było pole robocze (zmiana = widok od nowa).
     view_had_area: bool,
+    /// Przybliżyć widok do modelu (półfabrykat i program) w następnej klatce.
+    view_fit_model: bool,
+    /// Numer ostatniej narysowanej klatki zakładki (przerwa = zakładkę otwarto ponownie).
+    last_frame: u64,
     /// Kliknięto „Wróć do projektu” (okno przełącza zakładkę i zeruje).
     pub back: bool,
     /// Kliknięto „Zarządzaj makrami…” (okno otwiera Maszyny › Makra… i zeruje).
@@ -386,6 +390,8 @@ impl ControlTab {
             view_yaw: -0.6,
             view_pitch: 0.75,
             view_had_area: false,
+            view_fit_model: true,
+            last_frame: 0,
             back: false,
             open_macros: false,
             attention: None,
@@ -565,6 +571,12 @@ impl ControlTab {
     /// `stock`: półfabrykat z góry i jego grubość [mm] (góra materiału = Z0).
     pub fn ui(&mut self, ui: &mut egui::Ui, m: &mut Machine, stock: Option<(cam_geom::Aabb2, f64)>) -> bool {
         let ctx = ui.ctx().clone();
+        // zakładka otwarta ponownie — podgląd od nowa przybliżony do modelu
+        let frame_nr = ctx.cumulative_frame_nr();
+        if frame_nr > self.last_frame + 1 {
+            self.view_fit_model = true;
+        }
+        self.last_frame = frame_nr;
         self.refresh();
         let mut changed = false;
         egui::Panel::left("ctl_left").resizable(false).exact_size(350.0).show(ui, |ui| {
@@ -996,8 +1008,7 @@ impl ControlTab {
         // nowe pole robocze (połączenie) — widok od nowa na cały zakres pracy
         if area.is_some() != self.view_had_area {
             self.view_had_area = area.is_some();
-            self.view_zoom = 1.0;
-            self.view_pan = egui::Vec2::ZERO;
+            self.view_fit_model = true;
         }
         let fixed = area.is_some();
         if let Some((b, t)) = stock.filter(|_| !fixed) {
@@ -1061,9 +1072,46 @@ impl ControlTab {
         // Najdalej cały obszar (pole robocze), najbliżej 1 mm ≈ 60 px.
         let max_zoom = (60.0 / k_fit).max(1.0);
         let resp = ui.interact(rect, egui::Id::unique("ctl_view"), egui::Sense::click_and_drag());
+        let center = inner.center();
+        let (uc, vc) = ((u0 + u1) / 2.0, (v0 + v1) / 2.0);
+        // model: półfabrykat (z grubością) i program — prostokąt na ekranie przy zoom 1
+        let model_box = {
+            let mut bx: Option<([f64; 3], [f64; 3])> = stock.map(|(b, t)| ([b.min.x, b.min.y, -t], [b.max.x, b.max.y, 0.0]));
+            if let Some((lo, hi)) = prog.as_ref().and_then(|(_, p)| p.cut_bounds.or(p.bounds)) {
+                bx = Some(match bx {
+                    Some((a, b)) => ([a[0].min(lo[0]), a[1].min(lo[1]), a[2].min(lo[2])], [b[0].max(hi[0]), b[1].max(hi[1]), b[2].max(hi[2])]),
+                    None => (lo, hi),
+                });
+            }
+            bx.map(|(lo, hi)| {
+                let (mut a0, mut a1, mut b0, mut b1) = (f64::MAX, f64::MIN, f64::MAX, f64::MIN);
+                for x in [lo[0], hi[0]] {
+                    for y in [lo[1], hi[1]] {
+                        for z in [lo[2], hi[2]] {
+                            let (u, v) = proj(x, y, z);
+                            (a0, a1, b0, b1) = (a0.min(u), a1.max(u), b0.min(v), b1.max(v));
+                        }
+                    }
+                }
+                (a0, a1, b0, b1)
+            })
+        };
+        let fit_model = |zoom: &mut f64, pan: &mut egui::Vec2| {
+            if let Some((a0, a1, b0, b1)) = model_box {
+                let (w, h) = ((a1 - a0).max(5.0) * k_fit, (b1 - b0).max(5.0) * k_fit);
+                *zoom = (0.8 * (inner.width() as f64 / w).min(inner.height() as f64 / h)).clamp(1.0, max_zoom);
+                let k = k_fit * *zoom;
+                *pan = -egui::vec2((((a0 + a1) / 2.0 - uc) * k) as f32, (((b0 + b1) / 2.0 - vc) * k) as f32);
+            } else {
+                *zoom = 1.0;
+                *pan = egui::Vec2::ZERO;
+            }
+        };
         let mut zoom = self.view_zoom.clamp(1.0, max_zoom);
         let mut pan = self.view_pan;
-        let center = inner.center();
+        if std::mem::take(&mut self.view_fit_model) {
+            fit_model(&mut zoom, &mut pan);
+        }
         if resp.hovered() {
             let (scroll, pinch, pointer) = ui.input(|i| (i.smooth_scroll_delta.y, i.zoom_delta(), i.pointer.hover_pos()));
             let f = pinch as f64 * (scroll as f64 * 0.002).exp();
@@ -1091,13 +1139,19 @@ impl ControlTab {
             zoom = 1.0;
             pan = egui::Vec2::ZERO;
         }
-        // przesunięcie tylko tak daleko, żeby widok nie wyszedł poza obszar
+        // przesunięcie: środek widoku zawsze w obszarze (każdy jego punkt da się wyśrodkować)
         let k = k_fit * zoom;
-        let lim = egui::vec2((((k * du) as f32 - inner.width()) / 2.0).max(0.0), (((k * dv) as f32 - inner.height()) / 2.0).max(0.0));
-        pan = egui::vec2(pan.x.clamp(-lim.x, lim.x), pan.y.clamp(-lim.y, lim.y));
+        // (obszar to pole robocze razem z modelem — model poza polem też da się obejrzeć)
+        let (mut pu0, mut pu1, mut pv0, mut pv1) = (u0, u1, v0, v1);
+        if let Some((a0, a1, b0, b1)) = model_box {
+            (pu0, pu1, pv0, pv1) = (pu0.min(a0), pu1.max(a1), pv0.min(b0), pv1.max(b1));
+        }
+        pan = egui::vec2(
+            pan.x.clamp(((uc - pu1) * k) as f32, ((uc - pu0) * k) as f32),
+            pan.y.clamp(((vc - pv1) * k) as f32, ((vc - pv0) * k) as f32),
+        );
         self.view_zoom = zoom;
         self.view_pan = pan;
-        let (uc, vc) = ((u0 + u1) / 2.0, (v0 + v1) / 2.0);
         let to3 = |x: f64, y: f64, z: f64| {
             let (u, v) = proj(x, y, z);
             center + pan + egui::vec2(((u - uc) * k) as f32, ((v - vc) * k) as f32)
@@ -1242,14 +1296,18 @@ impl ControlTab {
             x -= 6.0;
             r
         };
-        let (rf, ri, ro) = (next(110.0), next(size.x), next(size.x));
+        let (rf, rm, ri, ro) = (next(110.0), next(100.0), next(size.x), next(size.x));
         let zoomed = zoom > 1.0 + 1e-9 || pan != egui::Vec2::ZERO;
         let fit = put(ui, rf, tr!("Cały obszar"), zoomed, None);
+        let to_model = put(ui, rm, tr!("Do modelu"), model_box.is_some(), None);
         let zoom_in = put(ui, ri, "+", zoom < max_zoom, None);
         let zoom_out = put(ui, ro, "−", zoom > 1.0 + 1e-9, None);
-        if fit || reset_view {
+        if fit {
             self.view_zoom = 1.0;
             self.view_pan = egui::Vec2::ZERO;
+        }
+        if reset_view || to_model {
+            self.view_fit_model = true;
         }
         if zoom_in || zoom_out {
             let nz = if zoom_in { (zoom * 1.5).min(max_zoom) } else { (zoom / 1.5).max(1.0) };
@@ -1257,7 +1315,7 @@ impl ControlTab {
             self.view_pan = pan * (nz / zoom) as f32;
             self.view_zoom = nz;
         }
-        if fit || zoom_in || zoom_out || reset_view {
+        if fit || zoom_in || zoom_out || reset_view || to_model {
             ui.ctx().request_repaint();
         }
     }
