@@ -308,11 +308,11 @@ impl ControlTab {
                                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                                     match &fits {
                                         Ok(()) => chip(ui, tr!("mieści się w polu"), GREEN),
-                                        Err(_) => chip(ui, tr!("za duży na pole"), RED),
+                                        Err((short, _)) => chip(ui, short, RED),
                                     }
                                     .on_hover_text(match &fits {
                                         Ok(()) => tr!("mieści się w polu roboczym").to_string(),
-                                        Err(t) => t.clone(),
+                                        Err((_, t)) => t.clone(),
                                     });
                                     ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                                         ui.add(egui::Label::new(RichText::new(&s.name).size(16.0).color(Color32::WHITE)).truncate()).on_hover_text(&s.name);
@@ -540,14 +540,47 @@ impl ControlTab {
         }
     }
 
-    /// Czy program mieści się w polu roboczym maszyny (porównanie wymiarów).
-    fn fits(&self, p: &Parsed, m: &Machine) -> Result<(), String> {
+    /// Czy program mieści się w polu roboczym maszyny: wymiary, a po połączeniu także
+    /// położenie względem zera przedmiotu (czy żaden ruch nie wychodzi poza zakres osi).
+    /// Błąd: (krótki napis na plakietkę, opis).
+    fn fits(&self, p: &Parsed, m: &Machine) -> Result<(), (String, String)> {
         let Some((lo, hi)) = p.bounds else { return Ok(()) };
         let size = [hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]];
         let travel = [m.travel_x, m.travel_y, m.travel_z];
         for (i, a) in ["X", "Y", "Z"].iter().enumerate() {
             if travel[i] > 0.0 && size[i] > travel[i] + 1e-6 {
-                return Err(tr!("program większy niż pole robocze w {}: {} > {} mm", *a, num(size[i]), num(travel[i])));
+                return Err((tr!("za duży na pole").into(), tr!("program większy niż pole robocze w {}: {} > {} mm", *a, num(size[i]), num(travel[i]))));
+            }
+        }
+        // po połączeniu: pole robocze w układzie przedmiotu (z przesunięcia zera)
+        const EPS: f64 = 0.01;
+        let out = |axis: &str, v: f64, limit: f64| {
+            (
+                tr!("poza polem").to_string(),
+                tr!("program wychodzi poza pole robocze w {}: dojeżdża do {} {}, a maszyna sięga tylko do {} {} — przesuń zero przedmiotu albo detal", axis, axis, num(v), axis, num(limit)),
+            )
+        };
+        if let Some([x0, y0, x1, y1]) = self.machine_area(m) {
+            if lo[0] < x0 - EPS {
+                return Err(out("X", lo[0], x0));
+            }
+            if hi[0] > x1 + EPS {
+                return Err(out("X", hi[0], x1));
+            }
+            if lo[1] < y0 - EPS {
+                return Err(out("Y", lo[1], y0));
+            }
+            if hi[1] > y1 + EPS {
+                return Err(out("Y", hi[1], y1));
+            }
+        }
+        // Z: góra osi to Z maszyny 0, w dół do −skoku
+        if let (Some(wco), true) = (self.snap.status.wco.filter(|_| self.snap.conn.is_connected()), m.travel_z > 0.0) {
+            if hi[2] + wco[2] > EPS {
+                return Err(out("Z", hi[2], -wco[2]));
+            }
+            if lo[2] + wco[2] < -m.travel_z - EPS {
+                return Err(out("Z", lo[2], -m.travel_z - wco[2]));
             }
         }
         Ok(())
@@ -664,7 +697,7 @@ impl ControlTab {
                 ui.label(RichText::new(format!("{} · {} · {}", s.name, tr!("{} linii", s.lines.len()), tr!("ok. {}", mmss(p.est_s)))).size(15.0).strong());
                 ui.add_space(4.0);
                 let fits = self.fits(&p, m);
-                check_row(ui, fits.is_ok(), true, &fits.clone().err().unwrap_or_else(|| tr!("Program mieści się w polu roboczym").into()), tr!("sprawdza program"));
+                check_row(ui, fits.is_ok(), true, &fits.clone().err().map(|e| e.1).unwrap_or_else(|| tr!("Program mieści się w polu roboczym").into()), tr!("sprawdza program"));
                 // narzędzie z komentarza przed pierwszym ruchem programu
                 let first_move = p.segs.first().map_or(s.lines.len(), |g| g.line);
                 let tool = gcode::tool_before(&s.lines, first_move).map(|(t, note)| if note.is_empty() { format!("T{t}") } else { note });

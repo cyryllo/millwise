@@ -1264,7 +1264,7 @@ impl CamApp {
                             Sub::ZeroPick => {
                                 ui.horizontal(|ui| {
                                     ui.strong(tr!("Zero programu:"));
-                                    ui.label(tr!("kliknij punkt (przyciąga do środków okręgów i wierzchołków)"));
+                                    ui.label(tr!("kliknij punkt (przyciąga do środków okręgów, wierzchołków i narożników zaokrągleń)"));
                                     if ui.button(tr!("Anuluj")).clicked() {
                                         close = true;
                                     }

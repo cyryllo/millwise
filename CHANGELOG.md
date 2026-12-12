@@ -39,6 +39,16 @@ Version numbers:
 - The simulated machine uses the work area, homing corner and probe plate of
   the machine settings: the plate lies on the material.
 
+### Fixed
+
+- **Pick a point** for the program zero snaps to the corner of a rounded
+  corner (where the two sides meet), not only to the ends of the rounding.
+- The Control tab said "fits in the area" for a program that goes outside
+  the machine's travel from the current work zero (e.g. an outside profile
+  with the zero in the homing corner) — the controller then stopped it with
+  a soft limit alarm. While connected the check now uses the real position
+  of the program, not only its size.
+
 ## 0.9.5 (2026-12-12)
 
 ### Added

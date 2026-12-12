@@ -1213,22 +1213,28 @@ impl Document {
         self.label(Mark::new(Icon::ZeroPick), tr!("Zero programu"));
     }
 
-    /// Punkt przyciągania do wskazywania: środek okręgu lub wierzchołek w promieniu `tol`.
+    /// Punkt przyciągania do wskazywania: środek okręgu, wierzchołek albo narożnik
+    /// zaokrąglony (przecięcie boków przed zaokrągleniem) w promieniu `tol`.
     pub fn snap_point(&self, p: Vec2, tol: f64) -> Vec2 {
         let mut best = (p, tol);
+        let mut take = |q: Vec2| {
+            if q.distance(p) < best.1 {
+                best = (q, q.distance(p));
+            }
+        };
         for c in &self.contours {
-            if !c.bbox.expanded(tol).contains_point(p) && c.contour.as_circle().is_none() {
+            if let Some((center, _)) = c.contour.as_circle() {
+                take(center);
+            }
+            // narożnik zaokrąglony leży poza łukiem, ale w obrysie krzywej
+            if !c.bbox.expanded(tol).contains_point(p) {
                 continue;
             }
-            if let Some((center, _)) = c.contour.as_circle() {
-                if center.distance(p) < best.1 {
-                    best = (center, center.distance(p));
-                }
-            }
             for v in &c.contour.verts {
-                if v.p.distance(p) < best.1 {
-                    best = (v.p, v.p.distance(p));
-                }
+                take(v.p);
+            }
+            for q in rounded_corners(&c.contour) {
+                take(q);
             }
         }
         best.0
@@ -1320,6 +1326,52 @@ impl Document {
 }
 
 /// Ostrzeżenia wynikające z możliwości maszyny.
+/// Narożniki zaokrąglone krzywej: przecięcie dwóch prostych boków, między którymi
+/// są same łuki (zaokrąglenie). Tam leży „prawdziwy” narożnik, np. zero detalu.
+fn rounded_corners(c: &Contour) -> Vec<Vec2> {
+    let n = c.segment_count();
+    let is_line = |i: usize| c.segment(i).2.abs() < 1e-9 && c.segment(i).0.distance(c.segment(i).1) > 1e-9;
+    let mut out = Vec::new();
+    if n < 3 {
+        return out;
+    }
+    for i in 0..n {
+        if !is_line(i) || (!c.closed && i + 1 >= n) {
+            continue;
+        }
+        // po boku `i` łuki, potem kolejny prosty bok
+        let mut j = (i + 1) % n;
+        let mut arcs = 0;
+        let mut chord = 0.0;
+        while !is_line(j) && arcs < n {
+            let (a, b, _) = c.segment(j);
+            chord += a.distance(b);
+            arcs += 1;
+            if !c.closed && j + 1 >= n {
+                break;
+            }
+            j = (j + 1) % n;
+        }
+        if arcs == 0 || !is_line(j) || j == i {
+            continue;
+        }
+        let (pa, pb, _) = c.segment(i);
+        let (na, nb, _) = c.segment(j);
+        let (d1, d2) = (pb - pa, nb - na);
+        let cross = d1.cross(d2);
+        if cross.abs() < 1e-9 * d1.length() * d2.length() {
+            continue; // boki równoległe (np. półokrągły koniec rowka)
+        }
+        let t = (na - pa).cross(d2) / cross;
+        let q = pa + d1 * t;
+        // tylko narożnik blisko zaokrąglenia
+        if q.distance(pb) <= 2.0 * chord + 1e-6 {
+            out.push(q);
+        }
+    }
+    out
+}
+
 /// Zapas między nakrętką oprawki a górą materiału, poniżej którego ostrzegamy [mm].
 const HOLDER_MARGIN: f64 = 1.0;
 
@@ -1423,6 +1475,27 @@ mod placement_tests {
         assert_eq!(at(1), Vec2::new(110.0, 0.0), "drugi obok pierwszego");
         assert_eq!(at(2), Vec2::new(0.0, 60.0), "trzeci się nie mieści — rząd wyżej");
         assert_eq!(at(3), Vec2::new(110.0, 60.0), "czwarty obok trzeciego");
+    }
+
+    #[test]
+    fn zero_snaps_to_the_corner_of_a_rounded_rectangle() {
+        // prostokąt 160 × 100 z zaokrągleniami R8 (jak w samples/test.dxf)
+        let mut c = Contour::new(true);
+        let b = 0.41421356237309503;
+        for (x, y, bulge) in [(8.0, 0.0, 0.0), (152.0, 0.0, b), (160.0, 8.0, 0.0), (160.0, 92.0, b), (152.0, 100.0, 0.0), (8.0, 100.0, b), (0.0, 92.0, 0.0), (0.0, 8.0, b)] {
+            c.verts.push(Vertex::new(x, y, bulge));
+        }
+        let mut d = Document { path: Some(PathBuf::from("r.dxf")), contours: vec![DocContour::new(c, 0)], ..Default::default() };
+        d.finish_load();
+        let off = d.contours[0].contour.verts[0].p - Vec2::new(8.0, 0.0);
+        // kliknięcie przy lewym dolnym narożniku: przecięcie boków, nie koniec łuku
+        let q = d.snap_point(off + Vec2::new(1.5, 1.0), 4.0);
+        assert!(q.distance(off) < 1e-9, "{q:?} {off:?}");
+        let q = d.snap_point(off + Vec2::new(159.0, 99.0), 4.0);
+        assert!(q.distance(off + Vec2::new(160.0, 100.0)) < 1e-9, "{q:?}");
+        // przy samym końcu łuku zostaje wierzchołek
+        let q = d.snap_point(off + Vec2::new(8.2, 0.1), 4.0);
+        assert!(q.distance(off + Vec2::new(8.0, 0.0)) < 1e-9, "{q:?}");
     }
 
     #[test]
