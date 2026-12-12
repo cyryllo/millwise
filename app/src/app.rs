@@ -3173,7 +3173,9 @@ impl eframe::App for CamApp {
             let picking = self.pick_target.filter(|_| self.toolbar.current().op_template(1.0).is_some() && self.mode != ViewMode::Model);
             let mut action = OpsAction::None;
             let machining = self.control.enabled;
-            egui::Panel::left("ops").resizable(true).default_size(310.0).show(ui, |ui| {
+            egui::Panel::left("ops").resizable(true).default_size(330.0).size_range(300.0..=440.0).show(ui, |ui| {
+                // treść nie rozpycha panelu: długie wiersze ustawień (np. strategie 3D) się łamią
+                ui.set_max_width(ui.available_width().min(440.0));
                 action = ui_ops::ops_panel(ui, &mut self.doc, &self.tools, &mut self.ops_ui, picking, &machine_label, machining);
             });
             egui::Panel::right("geometry").resizable(true).default_size(260.0).show(ui, |ui| self.side_panel(ui));

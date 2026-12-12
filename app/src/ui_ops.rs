@@ -176,7 +176,7 @@ pub fn ops_panel(
     ui.horizontal(|ui| {
         ui_kit::title(ui, tr!("Kolejność obróbki"));
         if doc.ops.len() > 1 {
-            ui.label(RichText::new(tr!("przeciągnij, aby zmienić")).small().color(ui_kit::LABEL));
+            ui.add(egui::Label::new(RichText::new(tr!("przeciągnij, aby zmienić")).small().color(ui_kit::LABEL)).wrap());
         }
     });
     if doc.ops.is_empty() {
@@ -271,7 +271,7 @@ pub fn ops_panel(
     if changes > 0 {
         let grouped = doc.tool_changes_if_grouped();
         ui.horizontal(|ui| {
-            ui.label(RichText::new(tr!("Zmian narzędzia: {}", changes)).small().color(ui_kit::LABEL));
+            ui.add(egui::Label::new(RichText::new(tr!("Zmian narzędzia: {}", changes)).small().color(ui_kit::LABEL)).wrap());
             if grouped < changes
                 && ui
                     .small_button(tr!("Ułóż według narzędzi (będzie {})", grouped))
@@ -408,7 +408,7 @@ fn finish_ui(ui: &mut egui::Ui, finish: &mut Option<f64>, feed_pct: &mut f64, fe
                 .add(egui::DragValue::new(feed_pct).range(5.0..=200.0).speed(1.0).suffix(" %"))
                 .on_hover_text(tr!("Procent posuwu zgrubnego; wolniej = gładsza ścianka"))
                 .changed();
-            ui.label(RichText::new(format!("= {:.0} mm/min", feed * *feed_pct / 100.0)).small().color(ui_kit::LABEL));
+            ui.add(egui::Label::new(RichText::new(format!("= {:.0} mm/min", feed * *feed_pct / 100.0)).small().color(ui_kit::LABEL)).wrap());
         });
         ui.end_row();
     }
@@ -603,11 +603,7 @@ fn op_editor(ui: &mut egui::Ui, doc: &mut Document, i: usize, lib: &ToolLibrary,
     });
     if let Some(t) = lib.get(op.tool_id) {
         ui.horizontal_wrapped(|ui| {
-            ui.label(
-                RichText::new(tr!("{} · Ø{} · ostrza {} mm · korekcja r = {} mm", t.kind.label(), t.diameter, t.flute_length, t.radius()))
-                    .small()
-                    .color(ui_kit::LABEL),
-            );
+            ui.add(egui::Label::new(RichText::new(tr!("{} · Ø{} · ostrza {} mm · korekcja r = {} mm", t.kind.label(), t.diameter, t.flute_length, t.radius())).small().color(ui_kit::LABEL)).wrap());
             if ui
                 .small_button(tr!("Parametry: {}", cam_i18n::tr_dyn(&material)))
                 .on_hover_text(tr!("Wczytaj obroty i posuwy z narzędzia dla materiału półfabrykatu"))
@@ -627,7 +623,7 @@ fn op_editor(ui: &mut egui::Ui, doc: &mut Document, i: usize, lib: &ToolLibrary,
             changed |= big_num(ui, tr!("Głębokość"), &mut c.depth, 0.01..=500.0, 0.05, " mm");
             match &mut op.kind {
                 OpKind::Drill(d) if !d.helix => {
-                    ui.label(RichText::new(tr!("Wycofanie")).size(15.0).strong().color(Color32::WHITE));
+                    ui.add(egui::Label::new(RichText::new(tr!("Wycofanie")).size(15.0).strong().color(Color32::WHITE)).extend());
                     ui.horizontal(|ui| {
                         let mut on = d.peck.is_some();
                         if ui.checkbox(&mut on, "").on_hover_text(tr!("Wiercenie z wycofaniem co zadaną głębokość")).changed() {
@@ -653,7 +649,7 @@ fn op_editor(ui: &mut egui::Ui, doc: &mut Document, i: usize, lib: &ToolLibrary,
             }
         });
         if matches!(op.kind, OpKind::Finish3D(_)) {
-            ui.label(RichText::new(tr!("Głębokość = najniżej, gdzie zjedzie frez (poza modelem)")).small().color(ui_kit::LABEL));
+            ui.add(egui::Label::new(RichText::new(tr!("Głębokość = najniżej, gdzie zjedzie frez (poza modelem)")).small().color(ui_kit::LABEL)).wrap());
         }
         let passes = match &op.kind {
             OpKind::Drill(d) if !d.helix => d.peck.map(|q| (op.cut.depth / q.max(0.01)).ceil() as u32),
@@ -666,7 +662,7 @@ fn op_editor(ui: &mut egui::Ui, doc: &mut Document, i: usize, lib: &ToolLibrary,
                 n if (2..=4).contains(&(n % 10)) && !(12..=14).contains(&(n % 100)) => tr!("przejścia"),
                 _ => tr!("przejść"),
             };
-            ui.label(RichText::new(tr!("{} {} w Z", n, word)).small().color(ui_kit::LABEL));
+            ui.add(egui::Label::new(RichText::new(tr!("{} {} w Z", n, word)).small().color(ui_kit::LABEL)).wrap());
         }
     });
 
@@ -702,7 +698,7 @@ fn op_editor(ui: &mut egui::Ui, doc: &mut Document, i: usize, lib: &ToolLibrary,
                 changed |= num(ui, tr!("   promień łuku"), l, 0.2..=100.0, 0.05, " mm");
                 if matches!(p.entry, Entry::Ramp { .. }) {
                     ui.label("");
-                    ui.label(RichText::new(tr!("z łukiem zejście jest pionowe, w odpadzie")).small().color(ui_kit::LABEL));
+                    ui.add(egui::Label::new(RichText::new(tr!("z łukiem zejście jest pionowe, w odpadzie")).small().color(ui_kit::LABEL)).wrap());
                     ui.end_row();
                 }
             }
@@ -821,17 +817,17 @@ fn op_editor(ui: &mut egui::Ui, doc: &mut Document, i: usize, lib: &ToolLibrary,
             });
             ui.end_row();
             ui.label("");
-            ui.label(
-                RichText::new(tr!("Warstwy co krok w Z i tuż nad płaskimi miejscami modelu. Bez krzywych: cały półfabrykat; z krzywymi: tylko wewnątrz nich."))
-                    .small()
-                    .color(ui_kit::LABEL),
-            );
+            ui.add(egui::Label::new(RichText::new(tr!("Warstwy co krok w Z i tuż nad płaskimi miejscami modelu. Bez krzywych: cały półfabrykat; z krzywymi: tylko wewnątrz nich.")).small().color(ui_kit::LABEL)).wrap());
             ui.end_row();
         }
         OpKind::Finish3D(p) => {
             let tool = lib.get(op.tool_id);
             let d = tool.map_or(6.0, |t| t.diameter);
             ui_kit::label(ui, tr!("Strategia"));
+            // w siatce: zawijany rząd w pionowym pojemniku o stałej szerokości, żeby
+            // wysokość wiersza była znana (inaczej następny wiersz na niego nachodzi)
+            ui.vertical(|ui| {
+            ui.set_max_width(ui.available_width());
             ui.horizontal_wrapped(|ui| {
                 changed |= ui
                     .radio_value(&mut p.strategy, cam_ops::Finish3DStrategy::Raster, tr!("Równoległa"))
@@ -862,17 +858,14 @@ fn op_editor(ui: &mut egui::Ui, doc: &mut Document, i: usize, lib: &ToolLibrary,
                     .on_hover_text(tr!("Jedno przejście wzdłuż wklęsłych narożników i dolin — po wykańczaniu większym frezem, małym frezem kulowym"))
                     .changed();
             });
+            });
             ui.end_row();
             let pencil = p.strategy == cam_ops::Finish3DStrategy::Pencil;
             let on_surface = p.strategy == cam_ops::Finish3DStrategy::Scallop;
             let round = matches!(p.strategy, cam_ops::Finish3DStrategy::Spiral | cam_ops::Finish3DStrategy::Radial);
             if round {
                 ui.label("");
-                ui.label(
-                    RichText::new(tr!("Środek: bez krzywych — środek modelu; z zaznaczonymi krzywymi (np. okręgiem wokół kopuły) — środek ich obrysu"))
-                        .small()
-                        .color(ui_kit::LABEL),
-                );
+                ui.add(egui::Label::new(RichText::new(tr!("Środek: bez krzywych — środek modelu; z zaznaczonymi krzywymi (np. okręgiem wokół kopuły) — środek ich obrysu")).small().color(ui_kit::LABEL)).wrap());
                 ui.end_row();
             }
             let waterline = p.strategy == cam_ops::Finish3DStrategy::Waterline;
@@ -880,7 +873,7 @@ fn op_editor(ui: &mut egui::Ui, doc: &mut Document, i: usize, lib: &ToolLibrary,
             if combined {
                 changed |= num(ui, tr!("Kąt graniczny"), &mut p.split_angle, 5.0..=85.0, 0.5, "°");
                 ui.label("");
-                ui.label(RichText::new(tr!("Bardziej strome niż ten kąt — warstwice; łagodniejsze — przejścia równoległe")).small().color(ui_kit::LABEL));
+                ui.add(egui::Label::new(RichText::new(tr!("Bardziej strome niż ten kąt — warstwice; łagodniejsze — przejścia równoległe")).small().color(ui_kit::LABEL)).wrap());
                 ui.end_row();
             }
             // w mm — przy frezach z cienką końcówką (V, grawerski) % średnicy nic nie mówi
@@ -903,7 +896,7 @@ fn op_editor(ui: &mut egui::Ui, doc: &mut Document, i: usize, lib: &ToolLibrary,
                     p.stepover = mm / d.max(1e-6);
                     changed = true;
                 }
-                ui.label(RichText::new(format!("= {:.1} % Ø", p.stepover * 100.0)).small().color(ui_kit::LABEL));
+                ui.add(egui::Label::new(RichText::new(format!("= {:.1} % Ø", p.stepover * 100.0)).small().color(ui_kit::LABEL)).wrap());
             });
             ui.end_row();
             // wysokość grzbietów między przejściami (frez kulowy, płaska powierzchnia)
@@ -921,7 +914,7 @@ fn op_editor(ui: &mut egui::Ui, doc: &mut Document, i: usize, lib: &ToolLibrary,
             });
             if let (Some(scallop), false) = (scallop, waterline) {
                 ui.label("");
-                ui.label(RichText::new(tr!("grzbiety ok. {:.3} mm", scallop)).small().color(ui_kit::LABEL));
+                ui.add(egui::Label::new(RichText::new(tr!("grzbiety ok. {:.3} mm", scallop)).small().color(ui_kit::LABEL)).wrap());
                 ui.end_row();
             }
             }
@@ -991,11 +984,7 @@ fn op_editor(ui: &mut egui::Ui, doc: &mut Document, i: usize, lib: &ToolLibrary,
                 changed |= num(ui, tr!("Resztki grubsze niż"), &mut p.rest_min, 0.01..=10.0, 0.01, " mm");
             }
             ui.label("");
-            ui.label(
-                RichText::new(tr!("Frez opuszczany na model w gęstych punktach — dotyka powierzchni, nie wcinając się. Najlepiej frez kulowy, po obróbce zgrubnej."))
-                    .small()
-                    .color(ui_kit::LABEL),
-            );
+            ui.add(egui::Label::new(RichText::new(tr!("Frez opuszczany na model w gęstych punktach — dotyka powierzchni, nie wcinając się. Najlepiej frez kulowy, po obróbce zgrubnej.")).small().color(ui_kit::LABEL)).wrap());
             ui.end_row();
         }
         OpKind::Drill(p) => {
@@ -1011,11 +1000,7 @@ fn op_editor(ui: &mut egui::Ui, doc: &mut Document, i: usize, lib: &ToolLibrary,
                 .changed();
             ui.end_row();
             ui.label("");
-            ui.label(
-                RichText::new(tr!("Głębokość wynika z szerokości kształtu; „Głębokość” wyżej to limit. Potrzebny frez V albo grawerski."))
-                    .small()
-                    .color(ui_kit::LABEL),
-            );
+            ui.add(egui::Label::new(RichText::new(tr!("Głębokość wynika z szerokości kształtu; „Głębokość” wyżej to limit. Potrzebny frez V albo grawerski.")).small().color(ui_kit::LABEL)).wrap());
             ui.end_row();
         }
         OpKind::Engrave(p) => {
@@ -1075,11 +1060,7 @@ fn op_editor(ui: &mut egui::Ui, doc: &mut Document, i: usize, lib: &ToolLibrary,
         } else if cache.result.toolpath.moves.is_empty() {
             ui.label(RichText::new(tr!("Brak ścieżki — dodaj krzywe")).color(Color32::LIGHT_RED));
         } else {
-            ui.label(
-                RichText::new(tr!("Ruchów: {} · czas ≈ {}", cache.result.toolpath.moves.len(), fmt_time(cache.minutes)))
-                    .small()
-                    .color(ui_kit::LABEL),
-            );
+            ui.add(egui::Label::new(RichText::new(tr!("Ruchów: {} · czas ≈ {}", cache.result.toolpath.moves.len(), fmt_time(cache.minutes))).small().color(ui_kit::LABEL)).wrap());
         }
     } else if lib.get(doc.ops[i].tool_id).is_none() {
         ui.label(RichText::new(tr!("Uwaga: narzędzie nie istnieje w bibliotece")).color(Color32::LIGHT_RED));

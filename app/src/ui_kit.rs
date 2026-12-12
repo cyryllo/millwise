@@ -48,7 +48,8 @@ pub fn subtitle(ui: &mut egui::Ui, text: &str) {
 
 /// Etykieta pola w siatce.
 pub fn label(ui: &mut egui::Ui, text: &str) {
-    ui.label(RichText::new(text).color(LABEL));
+    // nazwa pola w siatce nigdy się nie łamie (nawet gdy panel łamie napisy)
+    ui.add(egui::Label::new(RichText::new(text).color(LABEL)).extend());
 }
 
 /// Pole liczbowe w siatce (etykieta + wartość).
@@ -61,7 +62,7 @@ pub fn num(ui: &mut egui::Ui, text: &str, v: &mut f64, range: std::ops::RangeInc
 
 /// Ważne pole liczbowe: większa, pogrubiona etykieta i większa wartość.
 pub fn big_num(ui: &mut egui::Ui, text: &str, v: &mut f64, range: std::ops::RangeInclusive<f64>, speed: f64, suffix: &str) -> bool {
-    ui.label(RichText::new(text).size(15.0).strong().color(Color32::WHITE));
+    ui.add(egui::Label::new(RichText::new(text).size(15.0).strong().color(Color32::WHITE)).extend());
     let r = ui
         .scope(|ui| {
             ui.style_mut().override_font_id = Some(egui::FontId::proportional(16.0));
