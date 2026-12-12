@@ -22,6 +22,9 @@ Version numbers:
   length**: with it Millwise knows how far the cutter can stick out at most
   (some shank has to stay in the collet) and says when an operation needs a
   longer cutter.
+- **File → New project** (Ctrl+N). Before a new project, opening another
+  file or closing the program Millwise asks whether to save unsaved changes
+  of the current project (Save / Don't save / Cancel).
 - **Z probe settings per machine** (**Spindle and tools → Z probe**): plate
   thickness, max. search travel, search and fine feed, back-off and retract.
   The probe dialog starts from them.

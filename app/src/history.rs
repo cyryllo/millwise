@@ -54,6 +54,8 @@ impl Mark {
 }
 
 struct Step {
+    /// Niepowtarzalny numer kroku (do zapamiętania, który krok jest zapisany w pliku).
+    id: u64,
     label: String,
     mark: Mark,
     /// Parametry zmiany (szyk, skala, obrót), jeśli ten krok ją zrobił — do późniejszej edycji.
@@ -74,11 +76,14 @@ pub struct History {
     pos: usize,
     /// Zmienia się przy każdej zmianie historii (panel przewija się do bieżącego kroku).
     pub serial: u64,
+    next_id: u64,
+    /// Krok zapisany w pliku (albo stan zaraz po otwarciu / nowym projekcie).
+    saved: Option<u64>,
 }
 
 impl History {
     pub fn new(doc: &Document, label: impl Into<String>) -> Self {
-        let mut h = History { steps: Vec::new(), pos: 0, serial: 0 };
+        let mut h = History { steps: Vec::new(), pos: 0, serial: 0, next_id: 0, saved: None };
         h.reset(doc, label);
         h
     }
@@ -86,9 +91,30 @@ impl History {
     /// Nowa historia od bieżącego stanu (po otwarciu pliku).
     pub fn reset(&mut self, doc: &Document, label: impl Into<String>) {
         let contours = Rc::new(doc.contours.clone());
-        self.steps = vec![step(doc, (Mark::new(Icon::Open), label.into()), contours)];
+        let mut st = step(doc, (Mark::new(Icon::Open), label.into()), contours);
+        st.id = self.new_id();
+        self.saved = Some(st.id);
+        self.steps = vec![st];
         self.pos = 0;
         self.serial += 1;
+    }
+
+    fn new_id(&mut self) -> u64 {
+        self.next_id += 1;
+        self.next_id
+    }
+
+    /// Dokument zapisany: bieżący stan (z niezatwierdzoną jeszcze zmianą) jest w pliku.
+    pub fn mark_saved(&mut self, doc: &mut Document) {
+        if self.changed(doc) {
+            self.commit(doc);
+        }
+        self.saved = Some(self.current().id);
+    }
+
+    /// Czy są zmiany od ostatniego zapisu (albo od otwarcia pliku).
+    pub fn modified(&self, doc: &Document) -> bool {
+        self.changed(doc) || self.saved != Some(self.current().id)
     }
 
     fn current(&self) -> &Step {
@@ -130,6 +156,7 @@ impl History {
         };
         self.steps.truncate(self.pos + 1);
         let mut st = step(doc, label, contours);
+        st.id = self.new_id();
         st.param = doc.step_param.take();
         self.steps.push(st);
         if self.steps.len() > MAX_STEPS {
@@ -247,6 +274,7 @@ fn same_subject(a: &Mark, b: &Mark) -> bool {
 
 fn step(doc: &Document, (mark, label): (Mark, String), contours: Rc<Vec<DocContour>>) -> Step {
     Step {
+        id: 0,
         label,
         mark,
         param: None,
@@ -312,6 +340,29 @@ fn describe(prev: &Step, doc: &Document) -> (Mark, String) {
 mod tests {
     use super::*;
     use cam_geom::{Contour, Vec2};
+
+    #[test]
+    fn modified_since_save_follows_undo_and_redo() {
+        let mut doc = Document::default();
+        let mut h = History::new(&doc, "nowy");
+        assert!(!h.modified(&doc), "świeży projekt bez zmian");
+        doc.stock.thickness = 12.0;
+        assert!(h.modified(&doc), "zmiana jeszcze niezatwierdzona też się liczy");
+        h.track(&mut doc, true);
+        h.mark_saved(&mut doc);
+        assert!(!h.modified(&doc));
+        doc.stock.thickness = 15.0;
+        h.track(&mut doc, true);
+        assert!(h.modified(&doc));
+        h.undo(&mut doc);
+        assert!(!h.modified(&doc), "cofnięte do zapisanego stanu");
+        h.undo(&mut doc);
+        assert!(h.modified(&doc), "przed zapisanym stanem");
+        h.redo(&mut doc);
+        assert!(!h.modified(&doc));
+        h.reset(&doc, "otwarto");
+        assert!(!h.modified(&doc), "po otwarciu pliku bez zmian");
+    }
 
     fn doc_with_square() -> Document {
         let mut d = Document::default();

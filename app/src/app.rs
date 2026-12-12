@@ -176,6 +176,10 @@ pub struct CamApp {
     settings_page: u8,
     /// Zamknięcie okna potwierdzone (maszyna pracuje dalej albo została zatrzymana).
     close_confirmed: bool,
+    /// Niezapisane zmiany: co zrobić po pytaniu „Zapisać?”.
+    unsaved_ask: Option<AfterSave>,
+    /// Zamykanie po odpowiedzi na pytanie o niezapisane zmiany.
+    quit_confirmed: bool,
 }
 
 impl CamApp {
@@ -250,6 +254,8 @@ impl CamApp {
             settings_open: false,
             settings_page: 0,
             close_confirmed: false,
+            unsaved_ask: None,
+            quit_confirmed: false,
         };
         let m = app.machine();
         app.control.startup(&cc.egui_ctx, &m);
@@ -292,6 +298,7 @@ impl CamApp {
                     w if w.starts_with("dialog=") => app.control.dev_dialog(&w[7..]),
                     "projecttab" => app.mode = ViewMode::Project,
                     "closeask" => app.control.close_ask = true,
+                    "unsaved" => app.unsaved_ask = Some(AfterSave::New),
                     "ports" => {
                         app.control.enabled = true;
                         app.mode = ViewMode::Control;
@@ -393,6 +400,86 @@ impl CamApp {
         if path.exists() {
             storage::push_recent(&mut self.recent, path);
             storage::save_recent(&self.recent);
+        }
+    }
+
+    /// Nowy projekt, otwarcie pliku albo zamknięcie — najpierw pytanie o
+    /// niezapisane zmiany bieżącego projektu.
+    fn request(&mut self, ctx: &egui::Context, action: AfterSave) {
+        if self.history.modified(&self.doc) {
+            self.unsaved_ask = Some(action);
+        } else {
+            self.run_after(ctx, action);
+        }
+    }
+
+    fn run_after(&mut self, ctx: &egui::Context, action: AfterSave) {
+        match action {
+            AfterSave::New => self.new_project(),
+            AfterSave::Open(None) => self.open_dialog(),
+            AfterSave::Open(Some(p)) => self.open_any(p),
+            AfterSave::Quit => {
+                self.quit_confirmed = true;
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            }
+        }
+    }
+
+    /// Pusty projekt (ustawienia półfabrykatu domyślne).
+    fn new_project(&mut self) {
+        self.set_doc(Document::default());
+        self.history.reset(&self.doc, tr!("Nowy projekt"));
+        self.mode = ViewMode::Project;
+        self.info = Some(tr!("Nowy projekt").into());
+    }
+
+    /// Okno „Zapisać zmiany?” przed nowym projektem, otwarciem pliku albo zamknięciem.
+    fn unsaved_dialog(&mut self, ctx: &egui::Context) {
+        let Some(action) = self.unsaved_ask.clone() else { return };
+        let what = match action {
+            AfterSave::New => tr!("przed utworzeniem nowego projektu"),
+            AfterSave::Open(_) => tr!("przed otwarciem innego pliku"),
+            AfterSave::Quit => tr!("przed zamknięciem programu"),
+        };
+        let mut choice = None;
+        egui::Window::new(tr!("Niezapisane zmiany"))
+            .collapsible(false)
+            .resizable(false)
+            .anchor(egui::Align2::CENTER_CENTER, [0.0, -40.0])
+            .show(ctx, |ui| {
+                ui.set_width(420.0);
+                ui.label(RichText::new(tr!("Projekt „{}” ma niezapisane zmiany.", self.doc.file_name())).size(15.0).strong());
+                ui.label(tr!("Zapisać je {}?", what));
+                ui.add_space(10.0);
+                ui.horizontal(|ui| {
+                    if ui.button(RichText::new(tr!("Zapisz")).strong()).clicked() {
+                        choice = Some(0);
+                    }
+                    if ui.button(tr!("Nie zapisuj")).clicked() {
+                        choice = Some(1);
+                    }
+                    if ui.button(tr!("Anuluj")).clicked() {
+                        choice = Some(2);
+                    }
+                });
+            });
+        if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+            choice = Some(2);
+        }
+        match choice {
+            Some(0) => {
+                self.unsaved_ask = None;
+                // zapis anulowany w oknie wyboru pliku albo nieudany: zostajemy przy projekcie
+                if self.save_project(false) {
+                    self.run_after(ctx, action);
+                }
+            }
+            Some(1) => {
+                self.unsaved_ask = None;
+                self.run_after(ctx, action);
+            }
+            Some(_) => self.unsaved_ask = None,
+            None => {}
         }
     }
 
@@ -590,7 +677,8 @@ impl CamApp {
             .unwrap_or_else(|| "program".into())
     }
 
-    fn save_project(&mut self, ask: bool) {
+    /// Zapisuje projekt; `true`, gdy się udało.
+    fn save_project(&mut self, ask: bool) -> bool {
         let path = match (&self.doc.project_path, ask) {
             (Some(p), false) => p.clone(),
             _ => {
@@ -600,7 +688,7 @@ impl CamApp {
                 if let Some(dir) = self.doc.path.as_ref().and_then(|p| p.parent()) {
                     dlg = dlg.set_directory(dir);
                 }
-                let Some(mut p) = dlg.save_file() else { return };
+                let Some(mut p) = dlg.save_file() else { return false };
                 if p.extension().is_none() {
                     p.set_extension("millwise");
                 }
@@ -611,9 +699,14 @@ impl CamApp {
             Ok(()) => {
                 self.remember_recent(&path);
                 self.doc.project_path = Some(path.clone());
+                self.history.mark_saved(&mut self.doc);
                 self.info = Some(tr!("Zapisano projekt {}", path.display()));
+                true
             }
-            Err(e) => self.error = Some(format!("{e:#}")),
+            Err(e) => {
+                self.error = Some(format!("{e:#}"));
+                false
+            }
         }
     }
 
@@ -1347,8 +1440,11 @@ impl CamApp {
         let cmd = |k| KeyboardShortcut::new(Modifiers::COMMAND, k);
         let cmd_shift = |k| KeyboardShortcut::new(Modifiers::COMMAND | Modifiers::SHIFT, k);
         let pressed = |s: KeyboardShortcut| ctx.input_mut(|i| i.consume_shortcut(&s));
+        if pressed(cmd(Key::N)) {
+            self.request(ctx, AfterSave::New);
+        }
         if pressed(cmd(Key::O)) {
-            self.open_dialog();
+            self.request(ctx, AfterSave::Open(None));
         }
         if pressed(cmd(Key::I)) {
             self.add_dialog();
@@ -1624,8 +1720,11 @@ impl CamApp {
     fn menu(&mut self, ui: &mut egui::Ui) {
         egui::MenuBar::new().ui(ui, |ui| {
             ui.menu_button(tr!("Plik"), |ui| {
+                if ui.button(tr!("Nowy projekt  (Ctrl+N)")).clicked() {
+                    self.request(ui.ctx(), AfterSave::New);
+                }
                 if ui.button(tr!("Otwórz DXF / projekt…  (Ctrl+O)")).clicked() {
-                    self.open_dialog();
+                    self.request(ui.ctx(), AfterSave::Open(None));
                 }
                 if ui
                     .button(tr!("Dodaj DXF / projekt…  (Ctrl+I)"))
@@ -1657,7 +1756,7 @@ impl CamApp {
                     }
                     if let Some(p) = open {
                         ui.close();
-                        self.open_any(p);
+                        self.request(ui.ctx(), AfterSave::Open(Some(p)));
                     }
                 }
                 ui.separator();
@@ -3052,6 +3151,16 @@ impl eframe::App for CamApp {
             self.close_confirmed = true;
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }
+        // zamykanie z niezapisanymi zmianami: najpierw pytanie (po pytaniu o pracującą maszynę)
+        if ctx.input(|i| i.viewport().close_requested())
+            && (!self.control.job_active() || self.close_confirmed)
+            && !self.quit_confirmed
+            && self.history.modified(&self.doc)
+        {
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            self.unsaved_ask = Some(AfterSave::Quit);
+        }
+        self.unsaved_dialog(&ctx);
         self.control.take_attention(&ctx);
         egui::Panel::top("menu").show(ui, |ui| self.menu(ui));
         // pasek pracy maszyny w zakładkach projektu i symulacji
@@ -3379,4 +3488,13 @@ fn short_dir(dir: &str) -> String {
     let d = if !home.is_empty() && dir.starts_with(&home) { format!("~{}", &dir[home.len()..]) } else { dir.to_string() };
     let parts: Vec<&str> = d.split('/').filter(|x| !x.is_empty()).collect();
     if parts.len() > 2 { format!("…/{}", parts[parts.len() - 2..].join("/")) } else { d }
+}
+
+/// Co zrobić po pytaniu o niezapisane zmiany.
+#[derive(Clone, Debug)]
+enum AfterSave {
+    New,
+    /// Otwórz plik (`None` — najpierw okno wyboru pliku).
+    Open(Option<PathBuf>),
+    Quit,
 }
