@@ -9,9 +9,12 @@ weszło do programu, jest w [CHANGELOG.md](CHANGELOG.md) i w historii gita.
 - [ ] Kolejna wersja z poprawkami frezowania 2D.
 - [ ] G-code na prawdziwej maszynie: pierwsze próby (2026-11-14) na frezarce
       użytkownika ze sterownikiem FluidNC (G-code zgodny z GRBL) — przygotowane
-      rysunki i wygenerowane G-code działają dobrze. Zostaje:
-  - [ ] zmierzyć wymiary wyciętych detali (profil zewn./wewn., kieszeń,
-        otwory, naddatek, przejście wykańczające),
+      rysunki i wygenerowane G-code działają dobrze. 2026-12-12: wymiary
+      wyciętych detali się zgadzają; moduł sterowania sprawdzony na tej
+      maszynie (połączenie, ruch ręczny, bazowanie, sonda Z, wykonanie
+      programu). Zostaje:
+  - [ ] obróbka 3D na prawdziwej maszynie (próby na piance — czekamy na
+        materiał),
   - [ ] LinuxCNC (inny wariant G-code: nagłówek %, G64, M6 z G43),
   - [ ] klasyczny GRBL (ten sam G-code co FluidNC — wystarczy jedna próba),
   - [ ] potem złagodzić ostrzeżenie w README i w opisach wydań.
@@ -49,6 +52,14 @@ krzywych 2D, symulacja na GPU i „Ścieżki”. W projekcie jest zawsze jeden m
       zgodna z GPL; układanie nieregularnych kształtów, też na arkuszach o
       stałym rozmiarze); przed startem sprawdzić licencje i użycie jako
       biblioteki.
+
+**Sterowanie maszyną**
+
+- [ ] Sonda XYZ (narożna): płytka przykładana do narożnika materiału, pomiar
+      Z z góry, potem X i Y o boki płytki; zero XYZ w narożniku z
+      uwzględnieniem grubości ścianek płytki i średnicy narzędzia. Wybór
+      narożnika (lewy przód itd.), wymiary płytki zapisane z maszyną, jak
+      grubość płytki sondy Z.
 
 **Paczki i program**
 
