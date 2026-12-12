@@ -157,6 +157,8 @@ pub struct ControlTab {
     view_iso: bool,
     view_yaw: f64,
     view_pitch: f64,
+    /// Czy przy ostatniej klatce znane było pole robocze (zmiana = widok od nowa).
+    view_had_area: bool,
     /// Kliknięto „Wróć do projektu” (okno przełącza zakładkę i zeruje).
     pub back: bool,
     /// Kliknięto „Zarządzaj makrami…” (okno otwiera Maszyny › Makra… i zeruje).
@@ -383,6 +385,7 @@ impl ControlTab {
             view_iso: false,
             view_yaw: -0.6,
             view_pitch: 0.75,
+            view_had_area: false,
             back: false,
             open_macros: false,
             attention: None,
@@ -600,7 +603,7 @@ impl ControlTab {
         });
         self.jog_keys(&ctx, m);
         self.jog_keepalive(&ctx, m);
-        egui::Panel::bottom("ctl_program").resizable(false).exact_size(450.0).show(ui, |ui| {
+        egui::Panel::bottom("ctl_program").resizable(false).exact_size(385.0).show(ui, |ui| {
             self.program_panel(ui, &ctx, m);
         });
         let prog = self.parsed(m).map(|(s, p)| (self.done_lines(&s).unwrap_or(0), p));
@@ -983,22 +986,31 @@ impl ControlTab {
         let area = self.machine_area(m);
         let iso = self.view_iso;
         // obszar do pokazania [mm]: XY jak dotąd, Z od stołu (spód materiału) do góry ruchów
+        // obszar do pokazania [mm]: przy połączeniu — pole robocze maszyny (cały widok =
+        // zakres pracy, dalej się nie oddala); bez niego — półfabrykat, program i narzędzie
         let (mut x0, mut y0, mut x1, mut y1) = (-20.0f64, -20.0f64, 120.0f64, 80.0f64);
         let (mut z0, mut z1) = (0.0f64, 10.0f64);
         if let Some([ax0, ay0, ax1, ay1]) = area {
-            x0 = x0.min(ax0 - 10.0);
-            y0 = y0.min(ay0 - 10.0);
-            x1 = x1.max(ax1 + 10.0);
-            y1 = y1.max(ay1 + 10.0);
+            (x0, y0, x1, y1) = (ax0 - 10.0, ay0 - 10.0, ax1 + 10.0, ay1 + 10.0);
         }
-        if let Some((b, t)) = stock {
+        // nowe pole robocze (połączenie) — widok od nowa na cały zakres pracy
+        if area.is_some() != self.view_had_area {
+            self.view_had_area = area.is_some();
+            self.view_zoom = 1.0;
+            self.view_pan = egui::Vec2::ZERO;
+        }
+        let fixed = area.is_some();
+        if let Some((b, t)) = stock.filter(|_| !fixed) {
             x0 = x0.min(b.min.x - 15.0);
             y0 = y0.min(b.min.y - 15.0);
             x1 = x1.max(b.max.x + 15.0);
             y1 = y1.max(b.max.y + 15.0);
             z0 = z0.min(-t);
         }
-        if let Some((lo, hi)) = prog.as_ref().and_then(|(_, p)| p.bounds) {
+        if let Some((_, t)) = stock {
+            z0 = z0.min(-t);
+        }
+        if let Some((lo, hi)) = prog.as_ref().and_then(|(_, p)| p.bounds).filter(|_| !fixed) {
             x0 = x0.min(lo[0] - 10.0);
             y0 = y0.min(lo[1] - 10.0);
             x1 = x1.max(hi[0] + 10.0);
@@ -1006,7 +1018,11 @@ impl ControlTab {
             z0 = z0.min(lo[2]);
             z1 = z1.max(hi[2]);
         }
-        if let Some(t) = tool {
+        if let Some((lo, hi)) = prog.as_ref().and_then(|(_, p)| p.bounds).filter(|_| fixed) {
+            z0 = z0.min(lo[2]);
+            z1 = z1.max(hi[2]);
+        }
+        if let Some(t) = tool.filter(|_| !fixed) {
             x0 = x0.min(t[0] - 20.0);
             y0 = y0.min(t[1] - 20.0);
             x1 = x1.max(t[0] + 20.0);

@@ -298,7 +298,7 @@ impl ControlTab {
                 .fill(Color32::from_rgb(35, 38, 43))
                 .stroke(Stroke::new(1.0, Color32::from_rgb(52, 57, 64)))
                 .corner_radius(8.0)
-                .inner_margin(egui::Margin::symmetric(12, 8))
+                .inner_margin(egui::Margin::symmetric(12, 6))
                 .show(ui, |ui| {
                     ui.set_width(ui.available_width());
                     match &parsed {
@@ -363,18 +363,18 @@ impl ControlTab {
             // --- przyciski: przyklejone do dołu kolumny ---
             // Start i Wstrzymaj obok siebie, Stop na całą szerokość, pod kreską trzy pomocnicze
             let gap = 6.0;
-            let (stop_h, small_h) = (48.0, 52.0);
-            ui.add_space((ui.available_height() - (TOUCH_BIG + stop_h + small_h + 3.0 * gap + 14.0)).max(4.0));
+            let (start_h, stop_h, small_h) = (50.0, 42.0, 46.0);
+            ui.add_space((ui.available_height() - (start_h + stop_h + small_h + 3.0 * gap + 26.0)).max(4.0));
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = gap;
                 let w = ((ui.available_width() - gap) / 2.0).floor();
                 let (label, enabled) = if holding { (tr!("Wznów"), true) } else { (tr!("Start"), idle_ok) };
-                let r = touch_icon_button(ui, Some(Icon::Play), label, Some(GREEN), enabled, w, TOUCH_BIG);
+                let r = touch_icon_button(ui, Some(Icon::Play), label, Some(GREEN), enabled, w, start_h);
                 let r = if st == MachineState::Alarm && !holding { r.on_disabled_hover_text(tr!("Maszyna jest w alarmie — odblokuj ją albo zbazuj")) } else { r };
                 if r.clicked() {
                     start = true;
                 }
-                if touch_icon_button(ui, Some(Icon::Pause), tr!("Wstrzymaj"), Some(AMBER), matches!(state, Some(JobState::Running)), w, TOUCH_BIG)
+                if touch_icon_button(ui, Some(Icon::Pause), tr!("Wstrzymaj"), Some(AMBER), matches!(state, Some(JobState::Running)), w, start_h)
                     .on_hover_text(tr!("Spacja"))
                     .clicked()
                 {
@@ -1139,7 +1139,7 @@ fn side_label(suffix: &str) -> String {
 
 /// Kafelek strony płyty: nazwa i opis pod nią, zaznaczony w niebieskiej ramce.
 fn side_tile(ui: &mut egui::Ui, title: &str, sub: &str, selected: bool, w: f32) -> egui::Response {
-    let (r, resp) = ui.allocate_exact_size(egui::vec2(w, 52.0), egui::Sense::click());
+    let (r, resp) = ui.allocate_exact_size(egui::vec2(w, 46.0), egui::Sense::click());
     let (fill, stroke) = if selected {
         (Color32::from_rgb(31, 61, 90), Stroke::new(1.5, BLUE))
     } else if resp.hovered() {
@@ -1149,8 +1149,8 @@ fn side_tile(ui: &mut egui::Ui, title: &str, sub: &str, selected: bool, w: f32) 
     };
     let p = ui.painter();
     p.rect(r, 8.0, fill, stroke, egui::StrokeKind::Inside);
-    p.text(egui::pos2(r.left() + 12.0, r.top() + 17.0), egui::Align2::LEFT_CENTER, title, egui::FontId::proportional(15.0), Color32::from_gray(235));
-    p.text(egui::pos2(r.left() + 12.0, r.top() + 36.0), egui::Align2::LEFT_CENTER, sub, egui::FontId::proportional(11.5), Color32::from_rgb(138, 145, 156));
+    p.text(egui::pos2(r.left() + 12.0, r.top() + 15.0), egui::Align2::LEFT_CENTER, title, egui::FontId::proportional(15.0), Color32::from_gray(235));
+    p.text(egui::pos2(r.left() + 12.0, r.top() + 32.0), egui::Align2::LEFT_CENTER, sub, egui::FontId::proportional(11.5), Color32::from_rgb(138, 145, 156));
     resp
 }
 
