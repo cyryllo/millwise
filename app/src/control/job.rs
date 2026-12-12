@@ -394,19 +394,19 @@ impl ControlTab {
             let big = (avail * 0.17).clamp(100.0, 180.0);
             let small = ((avail - 3.0 * big) / 3.0).max(90.0);
             let (label, enabled) = if holding { (tr!("Wznów"), true) } else { (tr!("Start"), idle_ok) };
-            let r = touch_button(ui, label, Some(GREEN), enabled, big, TOUCH_BIG);
+            let r = touch_icon_button(ui, Some(Icon::Play), label, Some(GREEN), enabled, big, TOUCH_BIG);
             let r = if st == MachineState::Alarm && !holding { r.on_disabled_hover_text(tr!("Maszyna jest w alarmie — odblokuj ją albo zbazuj")) } else { r };
             if r.clicked() {
                 start = true;
             }
-            if touch_button(ui, tr!("Wstrzymaj"), Some(AMBER), matches!(state, Some(JobState::Running)), big, TOUCH_BIG)
+            if touch_icon_button(ui, Some(Icon::Pause), tr!("Wstrzymaj"), Some(AMBER), matches!(state, Some(JobState::Running)), big, TOUCH_BIG)
                 .on_hover_text(tr!("Spacja"))
                 .clicked()
             {
                 self.send(ctx, Request::Hold);
             }
             let moving = matches!(st, MachineState::Run | MachineState::Jog | MachineState::Hold(_) | MachineState::Home);
-            if touch_button(ui, tr!("Stop"), Some(RED), connected && (active || moving), big, TOUCH_BIG).clicked() {
+            if touch_icon_button(ui, Some(Icon::Stop), tr!("Stop"), Some(RED), connected && (active || moving), big, TOUCH_BIG).clicked() {
                 self.stop_requested = true;
                 self.send(ctx, Request::Stop);
             }
@@ -616,7 +616,7 @@ impl ControlTab {
                 let ok = fits.is_ok() && self.start_checks.iter().all(|c| *c) && self.snap.status.state.is_idle();
                 let mut go = false;
                 right(ui, &mut |ui| {
-                    if touch_button(ui, tr!("Start"), Some(GREEN), ok, 200.0, TOUCH_BIG).clicked() {
+                    if touch_icon_button(ui, Some(Icon::Play), tr!("Start"), Some(GREEN), ok, 200.0, TOUCH_BIG).clicked() {
                         go = true;
                     }
                     if touch_button(ui, tr!("Anuluj"), None, true, 120.0, TOUCH).clicked() {
@@ -955,18 +955,18 @@ impl ControlTab {
                             action = Some(StripAction::Open);
                         }
                         if state.is_active() || state == JobState::Stopping {
-                            if touch_button(ui, tr!("Stop"), Some(RED), true, 90.0, TOUCH).clicked() {
+                            if touch_icon_button(ui, Some(Icon::Stop), tr!("Stop"), Some(RED), true, 100.0, TOUCH).clicked() {
                                 self.stop_requested = true;
                                 req = Some(Request::Stop);
                             }
                             match state {
                                 JobState::Running => {
-                                    if touch_button(ui, tr!("Wstrzymaj"), Some(AMBER), true, 120.0, TOUCH).clicked() {
+                                    if touch_icon_button(ui, Some(Icon::Pause), tr!("Wstrzymaj"), Some(AMBER), true, 140.0, TOUCH).clicked() {
                                         req = Some(Request::Hold);
                                     }
                                 }
                                 JobState::Holding => {
-                                    if touch_button(ui, tr!("Wznów"), Some(GREEN), true, 120.0, TOUCH).clicked() {
+                                    if touch_icon_button(ui, Some(Icon::Play), tr!("Wznów"), Some(GREEN), true, 140.0, TOUCH).clicked() {
                                         req = Some(Request::Resume);
                                     }
                                 }

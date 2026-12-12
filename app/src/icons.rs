@@ -55,6 +55,10 @@ pub enum Icon {
     GoZero,
     ZeroXYZ,
     Machining,
+    Play,
+    Pause,
+    Stop,
+    Back,
 }
 
 const BLUE: Color32 = Color32::from_rgb(52, 120, 220);
@@ -492,6 +496,23 @@ pub fn draw(painter: &egui::Painter, r: Rect, icon: Icon) {
             for (x, y) in [(9.0, 25.0), (12.0, 21.5), (28.0, 24.0), (31.5, 20.5)] {
                 painter.circle_filled(p(x, y), 1.4 * k, AMBER);
             }
+        }
+        Icon::Play => poly(&[(11.0, 6.0), (33.0, 20.0), (11.0, 34.0)], WHITE, Stroke::NONE),
+        Icon::Pause => {
+            painter.rect_filled(rect(10.0, 7.0, 7.0, 26.0), k, WHITE);
+            painter.rect_filled(rect(23.0, 7.0, 7.0, 26.0), k, WHITE);
+        }
+        Icon::Stop => {
+            painter.rect_filled(rect(9.0, 9.0, 22.0, 22.0), 2.0 * k, WHITE);
+        }
+        Icon::Back => {
+            // strzałka w lewo do rysunku 2D
+            painter.rect_stroke(rect(19.0, 9.0, 18.0, 22.0), k, st(1.6, WHITE), StrokeKind::Middle);
+            line(&[(23.0, 15.0), (33.0, 15.0)], st(1.2, WHITE));
+            line(&[(23.0, 20.0), (33.0, 20.0)], st(1.2, WHITE));
+            line(&[(23.0, 25.0), (30.0, 25.0)], st(1.2, WHITE));
+            line(&[(4.0, 20.0), (15.0, 20.0)], st(3.0, WHITE));
+            poly(&[(2.0, 20.0), (10.0, 13.0), (10.0, 27.0)], WHITE, Stroke::NONE);
         }
         Icon::ZeroXYZ => {
             // trzy osie z punktu zera

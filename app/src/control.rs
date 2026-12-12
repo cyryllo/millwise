@@ -558,7 +558,10 @@ impl ControlTab {
             // na dole kolumny: powrót do projektu (jak „Zamknij symulację”)
             let full = ui.available_rect_before_wrap();
             let rb = egui::Rect::from_min_max(egui::pos2(full.left(), full.bottom() - TOUCH_BIG - 4.0), egui::pos2(full.right(), full.bottom() - 4.0));
-            let back = egui::Button::new(RichText::new(tr!("Wróć do projektu")).strong().color(Color32::WHITE).size(16.0))
+            let back = egui::Button::new((
+                egui::Atom::paint(egui::vec2(26.0, 26.0), |ui: &egui::Ui, args: egui::AtomPaintArgs| icons::draw(ui.painter(), args.rect, Icon::Back)),
+                RichText::new(tr!("Wróć do projektu")).strong().color(Color32::WHITE).size(16.0),
+            ))
                 .fill(Color32::from_rgb(61, 127, 224))
                 .corner_radius(8.0);
             if ui.put(rb, back).clicked() {
