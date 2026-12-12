@@ -72,6 +72,8 @@ pub struct SimController {
     last: Instant,
     /// Czy sterownik wita się po starcie i resecie (`quiet=1` — nie).
     banner: bool,
+    /// FluidNC 4 (`v4=1`): wita się samym „GrblHAL”, wersja tylko w `$I`.
+    v4: bool,
     /// Start płytki trwa do tej chwili (`boot=ms`): do tego czasu cisza i nic nie przyjmuje.
     boot_until: Option<Instant>,
 }
@@ -108,6 +110,7 @@ impl SimController {
             ov: [100, 100, 100],
             last: Instant::now(),
             banner: true,
+            v4: false,
             boot_until: None,
         };
         s.welcome();
@@ -136,6 +139,9 @@ impl SimController {
         }
         if opt("quiet") == Some("1") {
             s.banner = false;
+        }
+        if opt("v4") == Some("1") {
+            s.v4 = true;
         }
         s.out.clear();
         match opt("boot").and_then(|v| v.parse::<u64>().ok()) {
@@ -169,7 +175,11 @@ impl SimController {
         if !self.banner {
             return;
         }
-        if self.fluidnc {
+        if self.fluidnc && self.v4 {
+            // jak FluidNC 4.1 po restarcie i po Ctrl-X
+            self.say("[MSG:RST]");
+            self.say("GrblHAL");
+        } else if self.fluidnc {
             self.say("Grbl 3.9.4 [FluidNC v3.9.4 '$' for help]");
         } else {
             self.say("\r\nGrbl 1.1h ['$' for help]");
@@ -474,7 +484,7 @@ impl SimController {
             }
             "I" => {
                 if self.fluidnc {
-                    self.say("[VER:3.9.4 FluidNC v3.9.4:]");
+                    self.say(if self.v4 { "[VER:4.1 FluidNC v4.1.1 (esp32-noradio) :]" } else { "[VER:3.9.4 FluidNC v3.9.4:]" });
                     self.say("[OPT:PHS]");
                 } else {
                     self.say("[VER:1.1h.20190825:]");

@@ -680,8 +680,11 @@ impl Engine {
                     // reset sterownika: bufory puste
                     self.forget_motion();
                     self.streamer.clear();
+                    // FluidNC 4 wita się samym „GrblHAL” (bez wersji) — wtedy zostaje to, co dało $I
                     if let ConnState::Connected { firmware: f, .. } = &mut self.conn {
-                        *f = firmware;
+                        if !firmware.version.is_empty() {
+                            *f = firmware;
+                        }
                     }
                     if self.job.as_ref().is_some_and(|j| matches!(j.state, JobState::Running | JobState::Holding | JobState::Pausing(_))) {
                         // sterownik zresetował się sam (zasilanie, przycisk) — program przerwany

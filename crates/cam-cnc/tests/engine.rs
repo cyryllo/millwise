@@ -362,3 +362,29 @@ fn connects_to_a_controller_that_does_not_greet() {
         e.conn()
     );
 }
+
+#[test]
+fn fluidnc_4_greets_with_grblhal_only_and_keeps_its_version_after_a_reset() {
+    // FluidNC 4.1 (z raportu diagnostyki z prawdziwej maszyny): po otwarciu portu
+    // nie restartuje się, na Ctrl-X i po starcie wita się samym „GrblHAL”
+    let mut e = Engine::new();
+    e.poll_interval = Duration::from_millis(20);
+    let mut log = Vec::new();
+    e.handle(Request::Connect { port: "sim:fluidnc?v4=1&unlocked=1&quiet=1".into(), baud: 115200, auto_tool_change: false });
+    let fluidnc41 = |e: &Engine| matches!(e.conn(), ConnState::Connected { firmware, .. } if firmware.fluidnc && firmware.version == "4.1");
+    assert!(run_until(&mut e, &mut log, 5.0, |e, _| fluidnc41(e)), "{:?}", e.conn());
+    // Stop w spoczynku = reset sterownika; FluidNC 4 znowu wita się „GrblHAL”
+    e.handle(Request::Stop);
+    run_until(&mut e, &mut log, 1.0, |_, _| false);
+    assert!(fluidnc41(&e), "opis sterownika po resecie: {:?}", e.conn());
+}
+
+#[test]
+fn fluidnc_4_greeting_alone_is_recognised() {
+    let mut e = Engine::new();
+    e.poll_interval = Duration::from_millis(20);
+    let mut log = Vec::new();
+    e.handle(Request::Connect { port: "sim:fluidnc?v4=1&unlocked=1".into(), baud: 115200, auto_tool_change: false });
+    assert!(run_until(&mut e, &mut log, 3.0, |e, _| e.is_connected()), "{:?}", e.conn());
+    assert!(log.iter().any(|ev| matches!(ev, Event::Console { line } if line.text == "GrblHAL")));
+}

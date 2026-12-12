@@ -90,6 +90,9 @@ fn show(bytes: &[u8]) -> String {
 /// po pierwszej odpowiedzi `$I`. Zwraca (czy coś przyszło, czy było powitanie lub stan).
 fn listen(r: &mut String, port: &str, baud: u32, lines: Lines, secs: u64) -> (bool, bool) {
     let _ = writeln!(r, "\n--- próba: linie DTR/RTS {lines:?}, {secs} s ---");
+    if lines == Lines::Off {
+        let _ = writeln!(r, "(na płytkach z ESP32 wyłączenie linii restartuje płytkę — pozycja maszyny ginie, po diagnostyce zbazuj maszynę)");
+    }
     let mut l = match link::open_serial(port, baud, lines) {
         Ok(l) => l,
         Err(e) => {
@@ -248,6 +251,7 @@ pub fn run(port: Option<&str>, baud: u32, progress: &dyn Fn(&str)) -> String {
     summary.push(format!("łączenie jak Millwise: {}", if ok { "POŁĄCZONO" } else { "nie połączono" }));
 
     let _ = writeln!(r, "\n=== podsumowanie ===");
+    let _ = writeln!(r, "(jeśli płytka zrestartowała się w trakcie diagnostyki, przed pracą zbazuj maszynę)");
     for s in summary {
         let _ = writeln!(r, "{s}");
     }
