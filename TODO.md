@@ -61,6 +61,10 @@ krzywych 2D, symulacja na GPU i „Ścieżki”. W projekcie jest zawsze jeden m
       narożnika (lewy przód itd.), wymiary płytki zapisane z maszyną, jak
       grubość płytki sondy Z.
 
+- [ ] Ikony makr: w Maszyny › Makra… wybór ikony przycisku z kilku gotowych
+      (np. parkowanie, Z do góry, odkurzacz, wrzeciono, silniki wł./wył.,
+      sonda, światło, błyskawica jako domyślna) albo własna ikona z pliku
+      (PNG/SVG); ikona zapisana z makrem.
 - [ ] Kopiowanie i wklejanie nie działa w polach edycji makr (Maszyny ›
       Makra…), zgłoszone 2026-12-12. Sprawdzić, czy dotyczy wszystkich pól
       tekstowych — prawdopodobna przyczyna: eframe w `Cargo.toml` ma
