@@ -61,7 +61,10 @@ krzywych 2D, symulacja na GPU i „Ścieżki”. W projekcie jest zawsze jeden m
 - [ ] Sonda stała na stole (czujnik długości narzędzia, pomysł użytkownika,
       2026-12-12) — trzeci rodzaj obok płytki Z i sondy XYZ. Czujnik
       przykręcony w stałym miejscu stołu: pozycja X/Y w układzie maszyny
-      (G53), zapisana przy maszynie. Pierwszy raz: kalibracja — pomiar
+      (G53), zapisana przy maszynie, i wysokość czujnika — wysokość jego
+      góry nad stołem (wpisana albo zmierzona przy kalibracji), żeby szybki
+      dojazd wiedział, gdzie zwolnić, a zero Z dało się liczyć od stołu
+      (stół + grubość materiału). Pierwszy raz: kalibracja — pomiar
       frezem na czujniku i na materiale (płytką albo zerem Z), z tego offset
       między czujnikiem a powierzchnią materiału / stołem. Potem przy zmianie
       narzędzia: odjazd nad czujnik (G53), szybki dojazd, pomiar i przeliczenie
