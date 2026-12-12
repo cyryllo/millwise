@@ -103,6 +103,7 @@ drawing closes the settings of the operation.
 |---|---|
 | **File → Open DXF / project** (<kbd>Ctrl</kbd>+<kbd>O</kbd>) | Opens a DXF drawing, an STL model, a photo (JPG, PNG, BMP — as a relief) or a `.millwise` project as a new project. |
 | **File → Add** (<kbd>Ctrl</kbd>+<kbd>I</kbd>) | Adds more files to the current project. You can pick several at once or drop files on the window. New elements are placed next to the old ones and stay selected, so you can move them right away. |
+| **File → Recent files** | The last 8 files you opened, added or saved; a missing file is greyed out. **Clear the list** empties it. |
 | **File → Save** (<kbd>Ctrl</kbd>+<kbd>S</kbd>) / **Save as** (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd>) | Saves everything in one `.millwise` file: the curves, the models, the operations, the stock, copies of the tools used. |
 | **File → Export G-code** (<kbd>Ctrl</kbd>+<kbd>E</kbd>) | Writes the program for the machine, see [G-code export](#gcode). |
 
@@ -134,7 +135,9 @@ Choose the machine at the top of the right panel; **Settings…** (or
   stick-out, the safe height and the work coordinate system (G54…).
 - **Motion**: maximum feeds, rapids and acceleration (used for the time
   estimate and the checks).
-- **Spindle**: minimum and maximum speed and the spin-up time.
+- **Spindle**: the type (by hand, on/off with a speed dial such as Kress,
+  PWM, VFD), minimum and maximum speed and the spin-up time. For the on/off
+  type the program writes a comment with the speed to set on the dial.
 - **Tool change**: a pause (M0), M6, or one G-code file per tool; optionally a
   tool change position in machine coordinates (G53).
 - **Equipment**: coolant (M7/M8) and a Z probe.
@@ -433,7 +436,7 @@ Always check the first run in the air or on scrap.
 
 <h2 id="control">11. Machine control (GRBL / FluidNC)</h2>
 
-<div class="notice"><strong>New in 0.9.2 and not yet tested on a real machine.</strong> Keep the emergency stop within reach: the Stop button in Millwise stops the machine in software only.</div>
+<div class="notice"><strong>Tried on a real FluidNC machine in 0.9.4.</strong> Keep the emergency stop within reach: the Stop button in Millwise stops the machine in software only.</div>
 
 Millwise can drive a GRBL or FluidNC machine over a **USB cable** (not over
 Wi-Fi). The module is off by default: turn it on in **File → Settings… →
@@ -454,7 +457,13 @@ are large, so it also works on a touch screen.
   Y0, homing, unlocking after an alarm (with its reason), **Probe Z** with a
   plate — two touches, the zero set from the contact point.
 - **Spindle and coolant**, and feed, spindle and rapid **overrides** while
-  the program runs.
+  the program runs. A spindle with its own speed dial (e.g. Kress) switched
+  by a relay has only On and Off — set the type in the machine settings.
+- **View** of the work area: **Top** or **3D**, with the stock, the program
+  and the tool. It opens zoomed to the model; the wheel or two fingers zoom,
+  dragging pans (in 3D it rotates), **To the model** and **Whole area**
+  bring it back. While connected, the dashed outline is the machine's work
+  area, placed from its homing corner.
 - **Program** from the current project or a G-code file. **Start** asks a
   short checklist; **Hold** / **Resume** (<kbd>Space</kbd>) and **Stop**. The
   toolpath on the top view turns green as it is cut. A manual tool change
@@ -462,6 +471,12 @@ are large, so it also works on a touch screen.
   continue. **Start from…** an operation or a line first restores the
   spindle and the modes; **Trace outline** moves above the material around
   the program; **Check program** lets the controller read it without moving.
+  A two-sided project shows its sides as tiles with their time. **Machine**
+  next to Export G-code opens this tab with the current project.
+- **Macros**: your own G-code on big buttons, on the **Macros** card next to
+  G-code and Console. Add and edit them in **Machines → Macros…**; each
+  machine has its own. Inactive examples (park, Z up, dust extractor) are
+  there to turn on and adjust.
 - **Working while it runs**: a separate process drives the machine, so you
   can prepare the next project. A strip above the other tabs shows the
   progress with Hold and Stop; **Set as next** keeps the open project ready

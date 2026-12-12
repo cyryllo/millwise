@@ -6,6 +6,59 @@ Version numbers:
 - the **second number** goes up with every release that adds features;
 - the **third number** goes up for releases that only fix bugs.
 
+## 0.9.4 (2026-12-12)
+
+The machine control after the first test on a real FluidNC machine: macros,
+a 3D view of the work area, a spindle with a speed dial, and many layout
+fixes.
+
+### Added
+
+- **Macros** in the Control tab: your own G-code on big buttons, on a
+  Macros card next to G-code and Console. **Machines → Macros…** adds,
+  edits, reorders and deletes them; each machine has its own. Inactive
+  examples (park, Z up, dust extractor on/off, spindle warm-up, `$$`) can
+  be turned on, changed or deleted.
+- **Work area view** in the Control tab: **Top** or **3D** (the stock as a
+  block, the program with its depth, the tool with a shank). It opens
+  zoomed to the model; it zooms with the wheel or two fingers, pans by
+  dragging (rotates in 3D), and **To the model** / **Whole area** bring it
+  back. While connected, the machine's work area is a dashed outline,
+  placed from the homing corner of the machine.
+- **Machine** button next to Export G-code: opens the Control tab with the
+  program of the current project (greyed out without enabled operations).
+- **Spindle type On/off (e.g. Kress):** a spindle with its own speed dial,
+  switched by the controller through a relay. The program writes a comment
+  with the speed to set on the dial; the Control tab has only On and Off.
+- **Recent files** in the File menu (the last 8).
+- **Back to the project** button in the Control tab.
+
+### Changed
+
+- The Control tab after the workshop test: square jog buttons, tiles with
+  icons for homing, unlock, probe Z, tool change and the zero buttons;
+  icons on Start, Pause, Stop and the program buttons; Start and Pause side
+  by side and Stop across the whole width; the program panel in two
+  columns (source, progress and buttons on the left, G-code / Console /
+  Macros on the right); the sides of a two-sided project as tiles with
+  their time; a card with the program name and a work-area badge.
+- The port field shows only the device (`/dev/ttyUSB0`); the long name is
+  in the port list. The Disconnect button is smaller.
+- The window always opens maximized.
+
+### Fixed
+
+- **Simulation on NVIDIA:** with OpenGL (which Millwise uses on NVIDIA
+  cards) the GPU material simulation showed nothing; the whole 3D view of
+  the simulation was empty.
+- The left column of the Control tab was cut off by a long USB port name.
+- The operations panel was stretched to about 700 px by long hints when an
+  operation was selected; the 3D finishing strategies overlapped the next
+  row.
+- The list of operations had a fixed height and cut off the fifth one.
+- Scroll bars covered the text at the right edge.
+- The program line above the G-code overlapped the work-area check.
+
 ## 0.9.3 (2026-12-11)
 
 ### Fixed

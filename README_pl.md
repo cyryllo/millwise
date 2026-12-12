@@ -3,11 +3,11 @@
 **English:** [README.md](README.md) · **Zmiany:** [CHANGELOG.md](CHANGELOG.md) · **Dla programistów:** [DEVELOPMENT.md](DEVELOPMENT.md)
 
 > **Wczesny etap rozwoju — wersja testowa.** Millwise jest na wczesnym etapie
-> (wersja 0.9.3) i zmienia się codziennie. Pierwsze próby jego G-code na
-> prawdziwej frezarce (sterownik FluidNC) przebiegły dobrze, ale wymiary nie
-> były jeszcze mierzone, LinuxCNC nie był sprawdzany na maszynie, obróbka 3D
-> nie była sprawdzana na maszynie, a nowe sterowanie maszyną nie było jeszcze
-> próbowane na prawdziwej maszynie. Zawsze sprawdzaj G-code przed
+> (wersja 0.9.4) i zmienia się codziennie. Jego G-code i sterowanie maszyną
+> były próbowane na prawdziwej frezarce (sterownik FluidNC): detale wyszły w
+> wymiarze, a łączenie, ruch ręczny, bazowanie, sonda Z i wykonanie programu
+> działały. LinuxCNC nie był sprawdzany na maszynie, a obróbka 3D nie była
+> jeszcze sprawdzana na maszynie. Zawsze sprawdzaj G-code przed
 > uruchomieniem — używasz programu na własną odpowiedzialność. Uwagi i
 > pomysły chętnie przyjmujemy w zgłoszeniach (Issues).
 
@@ -21,7 +21,7 @@ polsku i po angielsku.
 
 ![Główne okno Millwise](docs/screenshot.png)
 
-## Co potrafi (0.9.3)
+## Co potrafi (0.9.4)
 
 - **Import DXF:** linie, łuki, okręgi, polilinie z łukami, splajny, elipsy i
   bloki; luźne elementy są łączone w kontury, cale przeliczane na milimetry.
@@ -91,10 +91,12 @@ polsku i po angielsku.
   płytką, wrzeciono, chłodzenie i korekty. Wykonuje program z projektu albo z
   pliku: lista kontrolna przed startem, wstrzymanie, stop, pauza na ręczną
   zmianę narzędzia, start od operacji albo linii, objazd obrysu, sprawdzenie
-  w sterowniku. Duże przyciski pod ekran dotykowy. Maszyną steruje osobny
-  proces, więc w trakcie pracy przygotujesz następny projekt, a maszyna
-  dokończy program nawet po zamknięciu okna. Nowość — jeszcze nie sprawdzona
-  na prawdziwej maszynie.
+  w sterowniku, makra (własny G-code na dużych przyciskach). Widok pola
+  roboczego z góry albo 3D z programem i narzędziem. Duże przyciski pod
+  ekran dotykowy. Maszyną steruje osobny proces, więc w trakcie pracy
+  przygotujesz następny projekt, a maszyna dokończy program nawet po
+  zamknięciu okna. **Obrabiaj** obok eksportu G-code otwiera ją z bieżącym
+  projektem.
 - **Symulacja 3D** usuwania materiału: odtwarzanie, przewijanie, postęp
   operacji, wykrywanie ruchów szybkich w materiale — liczona przez kartę
   graficzną (płynnie przy każdej wielkości programu) albo, przy słabej
@@ -133,8 +135,8 @@ Na stronie [Releases](https://github.com/cyryllo/millwise/releases) jest
 (`sudo apt install ./millwise_…_amd64.deb`).
 
 ```sh
-chmod +x Millwise-0.9.3-x86_64.AppImage
-./Millwise-0.9.3-x86_64.AppImage
+chmod +x Millwise-0.9.4-x86_64.AppImage
+./Millwise-0.9.4-x86_64.AppImage
 ```
 
 Na kartach NVIDIA i wtedy, gdy domyślna grafika nie otwiera okna, Millwise sam

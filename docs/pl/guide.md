@@ -101,6 +101,7 @@ rysunku zamyka ustawienia operacji.
 |---|---|
 | **Plik → Otwórz DXF / projekt** (<kbd>Ctrl</kbd>+<kbd>O</kbd>) | Otwiera rysunek DXF, model STL, zdjęcie (JPG, PNG, BMP — jako płaskorzeźbę) albo projekt `.millwise` jako nowy projekt. |
 | **Plik → Dodaj** (<kbd>Ctrl</kbd>+<kbd>I</kbd>) | Dokłada pliki do bieżącego projektu. Można wybrać kilka naraz albo upuścić pliki na okno. Nowe elementy stają obok dotychczasowych i są zaznaczone, więc od razu można je przesunąć. |
+| **Plik → Ostatnio otwierane** | Ostatnie 8 plików otwartych, dodanych albo zapisanych; brakujący plik jest wyszarzony. **Wyczyść listę** ją opróżnia. |
 | **Plik → Zapisz** (<kbd>Ctrl</kbd>+<kbd>S</kbd>) / **Zapisz jako** (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd>) | Zapisuje wszystko w jednym pliku `.millwise`: krzywe, modele, operacje, półfabrykat, kopie użytych narzędzi. |
 | **Plik → Eksportuj G-code** (<kbd>Ctrl</kbd>+<kbd>E</kbd>) | Zapisuje program dla maszyny, zobacz [Eksport G-code](#gcode). |
 
@@ -132,7 +133,9 @@ Maszynę wybierasz u góry prawego panelu; **Ustawienia…** (albo
   narzędzia, wysokość bezpieczna i układ współrzędnych (G54…).
 - **Ruch**: największe posuwy, ruchy szybkie i przyspieszenie (do szacowania
   czasu i sprawdzania).
-- **Wrzeciono**: najmniejsze i największe obroty oraz czas rozpędzania.
+- **Wrzeciono**: rodzaj (ręczne, włącz/wyłącz z pokrętłem obrotów jak Kress,
+  PWM, falownik), najmniejsze i największe obroty oraz czas rozpędzania. Przy
+  rodzaju włącz/wyłącz program dopisuje komentarz, na ile ustawić pokrętło.
 - **Zmiana narzędzia**: pauza (M0), M6 albo osobny plik G-code na każdy frez;
   opcjonalnie pozycja zmiany we współrzędnych maszyny (G53).
 - **Wyposażenie**: chłodziwo (M7/M8) i sonda Z.
@@ -435,7 +438,7 @@ Pierwsze uruchomienie zawsze sprawdź w powietrzu albo na odpadzie.
 
 <h2 id="sterowanie">11. Sterowanie maszyną (GRBL / FluidNC)</h2>
 
-<div class="notice"><strong>Nowość w 0.9.2, jeszcze nie sprawdzona na prawdziwej maszynie.</strong> Trzymaj wyłącznik awaryjny pod ręką: przycisk Stop w Millwise zatrzymuje maszynę tylko programowo.</div>
+<div class="notice"><strong>Sprawdzone na prawdziwej maszynie z FluidNC w 0.9.4.</strong> Trzymaj wyłącznik awaryjny pod ręką: przycisk Stop w Millwise zatrzymuje maszynę tylko programowo.</div>
 
 Millwise może sterować maszyną z GRBL albo FluidNC przez **kabel USB** (nie
 przez Wi-Fi). Moduł jest domyślnie wyłączony: włączysz go w **Plik →
@@ -456,14 +459,27 @@ Ustawienia programu… → Moduły → Sterowanie maszyną** i pojawi się zakł
   bazowanie, odblokowanie po alarmie (z jego przyczyną), **Sonda Z** z
   płytką — dwa dotknięcia, zero z punktu styku.
 - **Wrzeciono i chłodzenie** oraz **korekty** posuwu, obrotów i ruchów
-  szybkich w trakcie pracy.
+  szybkich w trakcie pracy. Wrzeciono z własnym pokrętłem obrotów (np.
+  Kress) włączane przekaźnikiem ma tylko Włącz i Wyłącz — rodzaj ustawisz w
+  ustawieniach maszyny.
+- **Widok** pola roboczego: **Z góry** albo **3D**, z półfabrykatem,
+  programem i narzędziem. Otwiera się przybliżony do modelu; kółko albo dwa
+  palce przybliżają, przeciąganie przesuwa (w 3D obraca), **Do modelu** i
+  **Cały obszar** wracają. Po połączeniu przerywany zarys to pole robocze
+  maszyny, ustawione według narożnika bazowania.
 - **Program** z bieżącego projektu albo z pliku G-code. **Start** pyta o
   krótką listę kontrolną; **Wstrzymaj** / **Wznów** (<kbd>Spacja</kbd>) i
   **Stop**. Ścieżka na widoku z góry zielenieje w miarę obróbki. Ręczna
   zmiana narzędzia wstrzymuje program: wymień narzędzie, zmierz Z sondą i
   kontynuuj. **Zacznij od…** operacji albo linii najpierw odtwarza wrzeciono i
   tryby; **Objedź obrys** przejeżdża nad materiałem wokół programu;
-  **Sprawdź program** każe sterownikowi przeczytać go bez ruchu.
+  **Sprawdź program** każe sterownikowi przeczytać go bez ruchu. Projekt
+  dwustronny pokazuje strony jako kafelki z czasem. **Obrabiaj** obok
+  eksportu G-code otwiera tę zakładkę z bieżącym projektem.
+- **Makra**: własny G-code na dużych przyciskach, na karcie **Makra** obok
+  G-code i Konsoli. Dodasz je i zmienisz w **Maszyny → Makra…**; każda
+  maszyna ma własne. Nieaktywne przykłady (parkowanie, Z do góry,
+  odkurzacz) czekają na włączenie i dopasowanie.
 - **Praca w tle**: maszyną steruje osobny proces, więc możesz przygotować
   następny projekt. Pasek nad innymi zakładkami pokazuje postęp z
   Wstrzymaj i Stop; **Ustaw jako następny** zachowuje otwarty projekt na
