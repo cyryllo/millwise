@@ -2103,6 +2103,7 @@
     "coolant_flood": false,
     "rpm_min": 0.0,
     "rpm_max": 0.0,
+    "spindle_dial": false,
     "header": "",
     "footer": ""
   }
