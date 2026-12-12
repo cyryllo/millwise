@@ -7,7 +7,7 @@ Pełne teksty licencji znajdują się w repozytoriach bibliotek.
 Wbudowane czcionki interfejsu (egui / epaint_default_fonts): Ubuntu Font Licence 1.0,
 SIL Open Font License 1.1 (Hack, Noto Emoji, emoji-icon-font).
 
-Liczba bibliotek: 458
+Liczba bibliotek: 477
 
 | Biblioteka | Wersja | Licencja | Źródło |
 |---|---|---|---|
@@ -33,6 +33,7 @@ Liczba bibliotek: 458
 | anstyle-wincon | 3.0.11 | MIT OR Apache-2.0 | https://github.com/rust-cli/anstyle.git |
 | anyhow | 1.0.104 | MIT OR Apache-2.0 | https://github.com/dtolnay/anyhow |
 | arboard | 3.7.0 | MIT OR Apache-2.0 | https://github.com/1Password/arboard |
+| arrayref | 0.3.9 | BSD-2-Clause | https://github.com/droundy/arrayref |
 | arrayvec | 0.7.8 | MIT OR Apache-2.0 | https://github.com/bluss/arrayvec |
 | as-raw-xcb-connection | 1.0.1 | MIT OR Apache-2.0 | https://github.com/psychon/as-raw-xcb-connection |
 | ash | 0.38.0+1.3.281 | MIT OR Apache-2.0 | https://github.com/ash-rs/ash |
@@ -93,6 +94,7 @@ Liczba bibliotek: 458
 | dashu-base | 0.5.1 | MIT OR Apache-2.0 | https://github.com/cmpute/dashu |
 | dashu-int | 0.5.1 | MIT OR Apache-2.0 | https://github.com/cmpute/dashu |
 | dashu-ratio | 0.5.1 | MIT OR Apache-2.0 | https://github.com/cmpute/dashu |
+| data-url | 0.3.2 | MIT OR Apache-2.0 | https://github.com/servo/rust-url |
 | dirs | 7.0.0 | MIT OR Apache-2.0 | https://codeberg.org/dirs/dirs-rs |
 | dirs-sys | 0.5.0 | MIT OR Apache-2.0 | https://github.com/dirs-dev/dirs-sys-rs |
 | dispatch | 0.2.0 | MIT | http://github.com/SSheldon/rust-dispatch |
@@ -130,8 +132,14 @@ Liczba bibliotek: 458
 | fax | 0.2.7 | MIT | https://github.com/pdf-rs/fax |
 | fdeflate | 0.3.7 | MIT OR Apache-2.0 | https://github.com/image-rs/fdeflate |
 | fearless_simd | 0.4.1 | Apache-2.0 OR MIT | https://github.com/linebender/fearless_simd |
+| fearless_simd | 1.3.0 | Apache-2.0 OR MIT | https://github.com/linebender/fearless_simd |
+| filtra | 0.1.1 | Apache-2.0 OR MIT | https://github.com/LaurenzV/filtra |
+| filtra_core | 0.1.1 | Apache-2.0 OR MIT | https://github.com/LaurenzV/filtra |
+| filtra_kernels | 0.1.1 | Apache-2.0 OR MIT | https://github.com/LaurenzV/filtra |
+| filtra_types | 0.1.1 | Apache-2.0 OR MIT | https://github.com/LaurenzV/filtra |
 | fixedbitset | 0.5.9 | MIT OR Apache-2.0 | https://github.com/petgraph/fixedbitset |
 | flate2 | 1.1.11 | MIT OR Apache-2.0 | https://github.com/rust-lang/flate2-rs |
+| float-cmp | 0.9.0 | MIT | https://github.com/mikedilger/float-cmp |
 | foldhash | 0.1.5 | Zlib | https://github.com/orlp/foldhash |
 | foldhash | 0.2.0 | Zlib | https://github.com/orlp/foldhash |
 | font-types | 0.12.7 | MIT OR Apache-2.0 | https://github.com/googlefonts/fontations |
@@ -177,6 +185,7 @@ Liczba bibliotek: 458
 | idna | 1.1.0 | MIT OR Apache-2.0 | https://github.com/servo/rust-url/ |
 | idna_adapter | 1.2.2 | Apache-2.0 OR MIT | https://github.com/hsivonen/idna_adapter |
 | image | 0.25.10 | MIT OR Apache-2.0 | https://github.com/image-rs/image |
+| imagesize | 0.15.0 | MIT | https://github.com/Roughsketch/imagesize |
 | indexmap | 2.14.2 | Apache-2.0 OR MIT | https://github.com/indexmap-rs/indexmap |
 | io-kit-sys | 0.4.1 | MIT / Apache-2.0 | https://github.com/jtakakura/io-kit-rs |
 | is_terminal_polyfill | 1.70.2 | MIT OR Apache-2.0 | https://github.com/polyfill-rs/is_terminal_polyfill |
@@ -277,6 +286,7 @@ Liczba bibliotek: 458
 | phf_generator | 0.14.0 | MIT | https://github.com/rust-phf/rust-phf |
 | phf_macros | 0.14.0 | MIT | https://github.com/rust-phf/rust-phf |
 | phf_shared | 0.14.0 | MIT | https://github.com/rust-phf/rust-phf |
+| pico-args | 0.5.0 | MIT | https://github.com/RazrFalcon/pico-args |
 | pin-project | 1.1.13 | Apache-2.0 OR MIT | https://github.com/taiki-e/pin-project |
 | pin-project-internal | 1.1.13 | Apache-2.0 OR MIT | https://github.com/taiki-e/pin-project |
 | pin-project-lite | 0.2.17 | Apache-2.0 OR MIT | https://github.com/taiki-e/pin-project-lite |
@@ -313,7 +323,10 @@ Liczba bibliotek: 458
 | regex-automata | 0.4.18 | MIT OR Apache-2.0 | https://github.com/rust-lang/regex |
 | regex-syntax | 0.8.11 | MIT OR Apache-2.0 | https://github.com/rust-lang/regex |
 | renderdoc-sys | 1.1.0 | MIT OR Apache-2.0 | https://github.com/ebkalderon/renderdoc-rs |
+| resvg | 0.51.0 | Apache-2.0 OR MIT | https://github.com/linebender/resvg |
 | rfd | 0.18.0 | MIT | https://github.com/PolyMeilex/rfd |
+| rgb | 0.8.53 | MIT | https://github.com/kornelski/rust-rgb |
+| roxmltree | 0.21.3 | MIT OR Apache-2.0 | https://github.com/RazrFalcon/roxmltree |
 | rustc-hash | 1.1.0 | Apache-2.0/MIT | https://github.com/rust-lang-nursery/rustc-hash |
 | rustc-hash | 2.1.3 | Apache-2.0 OR MIT | https://github.com/rust-lang/rustc-hash |
 | rustix | 0.38.44 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | https://github.com/bytecodealliance/rustix |
@@ -333,6 +346,7 @@ Liczba bibliotek: 458
 | simd-adler32 | 0.3.10 | MIT | https://github.com/mcountryman/simd-adler32 |
 | simd_cesu8 | 1.2.0 | Apache-2.0 OR MIT | https://github.com/seancroach/simd_cesu8 |
 | simdutf8 | 0.1.5 | MIT OR Apache-2.0 | https://github.com/rusticstuff/simdutf8 |
+| simplecss | 0.2.2 | Apache-2.0 OR MIT | https://github.com/linebender/simplecss |
 | siphasher | 1.0.4 | MIT OR Apache-2.0 | https://github.com/jedisct1/rust-siphash |
 | skrifa | 0.44.0 | MIT OR Apache-2.0 | https://github.com/googlefonts/fontations |
 | slab | 0.4.12 | MIT | https://github.com/tokio-rs/slab |
@@ -346,6 +360,8 @@ Liczba bibliotek: 458
 | stable_deref_trait | 1.2.1 | MIT OR Apache-2.0 | https://github.com/storyyeller/stable_deref_trait |
 | static_aabb2d_index | 2.1.0 | MIT OR Apache-2.0 | https://github.com/jbuckmccready/static_aabb2d_index |
 | static_assertions | 1.1.0 | MIT OR Apache-2.0 | https://github.com/nvzqz/static-assertions-rs |
+| strict-num | 0.1.1 | MIT | https://github.com/RazrFalcon/strict-num |
+| svgtypes | 0.16.2 | Apache-2.0 OR MIT | https://github.com/linebender/svgtypes |
 | syn | 2.0.119 | MIT OR Apache-2.0 | https://github.com/dtolnay/syn |
 | syn | 3.0.10 | MIT OR Apache-2.0 | https://github.com/dtolnay/syn |
 | synstructure | 0.14.0 | MIT | https://github.com/mystor/synstructure |
@@ -356,6 +372,8 @@ Liczba bibliotek: 458
 | thiserror-impl | 1.0.69 | MIT OR Apache-2.0 | https://github.com/dtolnay/thiserror |
 | thiserror-impl | 2.0.21 | MIT OR Apache-2.0 | https://github.com/dtolnay/thiserror |
 | tiff | 0.11.3 | MIT | https://github.com/image-rs/image-tiff |
+| tiny-skia | 0.12.0 | BSD-3-Clause | https://github.com/linebender/tiny-skia |
+| tiny-skia-path | 0.12.0 | BSD-3-Clause | https://github.com/linebender/tiny-skia/tree/master/path |
 | tinystr | 0.8.5 | Unicode-3.0 | https://github.com/unicode-org/icu4x |
 | tokio | 1.54.1 | MIT | https://github.com/tokio-rs/tokio |
 | toml_datetime | 1.1.3+spec-1.1.0 | MIT OR Apache-2.0 | https://github.com/toml-rs/toml |
@@ -375,6 +393,7 @@ Liczba bibliotek: 458
 | unicode-segmentation | 1.13.3 | MIT OR Apache-2.0 | https://github.com/unicode-rs/unicode-segmentation |
 | unicode-width | 0.2.3 | MIT OR Apache-2.0 | https://github.com/unicode-rs/unicode-width |
 | url | 2.5.9 | MIT OR Apache-2.0 | https://github.com/servo/rust-url |
+| usvg | 0.51.0 | Apache-2.0 OR MIT | https://github.com/linebender/resvg |
 | utf8_iter | 1.1.0 | Apache-2.0 OR MIT | https://github.com/hsivonen/utf8_iter |
 | utf8parse | 0.2.2 | Apache-2.0 OR MIT | https://github.com/alacritty/vte |
 | utf_types | 1.0.0 | Apache-2.0 OR MIT | https://github.com/hsivonen/utf_types |

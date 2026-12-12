@@ -59,10 +59,6 @@ krzywych 2D, symulacja na GPU i „Ścieżki”. W projekcie jest zawsze jeden m
       narożnika (lewy przód itd.), wymiary płytki zapisane z maszyną, jak
       grubość płytki sondy Z.
 
-- [ ] Ikony makr: w Maszyny › Makra… wybór ikony przycisku z kilku gotowych
-      (np. parkowanie, Z do góry, odkurzacz, wrzeciono, silniki wł./wył.,
-      sonda, światło, błyskawica jako domyślna) albo własna ikona z pliku
-      (PNG/SVG); ikona zapisana z makrem.
 
 **Paczki i program**
 

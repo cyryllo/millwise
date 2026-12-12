@@ -510,7 +510,7 @@ impl ControlTab {
                 ui.horizontal_wrapped(|ui| {
                     ui.spacing_mut().item_spacing = egui::vec2(8.0, 8.0);
                     for mc in &active {
-                        let r = touch_icon_button(ui, Some(Icon::Macro), &mc.name, Some(BLUE), ok, 170.0, TOUCH_BIG).on_hover_text(&mc.gcode);
+                        let r = touch_macro_button(ui, &mc.icon, &mc.name, ok, 170.0, TOUCH_BIG).on_hover_text(&mc.gcode);
                         if r.clicked() {
                             run = Some(mc.gcode.clone());
                         }

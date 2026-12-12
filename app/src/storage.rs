@@ -24,6 +24,11 @@ fn config_file(name: &str) -> Option<PathBuf> {
     Some(path)
 }
 
+/// Katalog własnych ikon makr (kopie obrazków wybranych przez użytkownika).
+pub fn macro_icons_dir() -> Option<PathBuf> {
+    Some(dirs::config_dir()?.join("millwise").join("macro-icons"))
+}
+
 // ---------- ustawienia programu ----------
 
 /// Język zapisany w ustawieniach (`settings.json`); brak = język systemu.

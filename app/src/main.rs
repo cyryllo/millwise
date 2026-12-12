@@ -3,6 +3,7 @@
 
 mod app;
 mod control;
+mod macro_icons;
 mod automation;
 mod sim_panel;
 mod icons;

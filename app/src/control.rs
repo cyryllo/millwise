@@ -320,6 +320,33 @@ pub fn touch_icon_button(ui: &mut egui::Ui, icon: Option<Icon>, text: &str, colo
     .inner
 }
 
+/// Przycisk makra z jego ikoną (gotową albo własnym obrazkiem).
+pub fn touch_macro_button(ui: &mut egui::Ui, icon: &str, text: &str, enabled: bool, width: f32, h: f32) -> egui::Response {
+    let label = RichText::new(text).size(if h >= TOUCH_BIG { 16.0 } else { 15.0 });
+    let icon = icon.to_string();
+    let b = egui::Button::new((
+        egui::Atom::paint(egui::vec2(26.0, 26.0), move |ui: &egui::Ui, args: egui::AtomPaintArgs| {
+            let mut painter = ui.painter().clone();
+            if !enabled {
+                painter.multiply_opacity(0.4);
+            }
+            crate::macro_icons::paint(ui, &painter, args.rect, &icon, Color32::WHITE);
+        }),
+        label,
+    ))
+    .wrap()
+    .min_size(egui::vec2(width, h))
+    .corner_radius(6.0)
+    .fill(BLUE.gamma_multiply(0.45))
+    .stroke(Stroke::new(1.0, BLUE));
+    let width = width.min(ui.available_width()).max(1.0);
+    ui.allocate_ui_with_layout(egui::vec2(width, h), egui::Layout::top_down_justified(egui::Align::Center), |ui| {
+        ui.set_max_width(width);
+        ui.add_enabled(enabled, b)
+    })
+    .inner
+}
+
 /// Krótka nazwa portu do pokazania: `/dev/ttyUSB0`; stała nazwa z by-id tylko wtedy,
 /// gdy urządzenia nie ma (wtedy jej koniec). Pełny opis jest w oknie wyboru portu.
 pub fn port_label(port: &str) -> String {

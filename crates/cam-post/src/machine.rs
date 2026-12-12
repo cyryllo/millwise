@@ -176,18 +176,21 @@ pub struct Macro {
     pub gcode: String,
     /// Aktywne = przycisk w zakładce Sterowanie.
     pub enabled: bool,
+    /// Ikona przycisku: gotowa („park”, „zup”, „vacuum”…) albo własny obrazek
+    /// „file:nazwa.png” z katalogu ustawień; pusta = błyskawica.
+    pub icon: String,
 }
 
 /// Przykładowe makra (nieaktywne — do włączenia i dopasowania w Maszyny › Makra…).
 pub fn default_macros() -> Vec<Macro> {
-    let m = |name: &str, gcode: &str| Macro { name: name.into(), gcode: gcode.into(), enabled: false };
+    let m = |name: &str, gcode: &str, icon: &str| Macro { name: name.into(), gcode: gcode.into(), enabled: false, icon: icon.into() };
     vec![
-        m(tr!("Z na samą górę"), "G53 G0 Z0"),
-        m(tr!("Parkowanie"), "G53 G0 Z0\nG53 G0 X0 Y0"),
-        m(tr!("Odkurzacz włącz"), "M8"),
-        m(tr!("Odkurzacz wyłącz"), "M9"),
-        m(tr!("Rozgrzanie wrzeciona (1 min)"), "M3 S12000\nG4 P60\nM5"),
-        m(tr!("Ustawienia sterownika ($$)"), "$$"),
+        m(tr!("Z na samą górę"), "G53 G0 Z0", "zup"),
+        m(tr!("Parkowanie"), "G53 G0 Z0\nG53 G0 X0 Y0", "park"),
+        m(tr!("Odkurzacz włącz"), "M8", "vacuum"),
+        m(tr!("Odkurzacz wyłącz"), "M9", "vacuum"),
+        m(tr!("Rozgrzanie wrzeciona (1 min)"), "M3 S12000\nG4 P60\nM5", "timer"),
+        m(tr!("Ustawienia sterownika ($$)"), "$$", "gear"),
     ]
 }
 

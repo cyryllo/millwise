@@ -1,6 +1,7 @@
 //! Okno „Maszyny › Makra…”: makra aktywnej maszyny — lista, nazwa, G-code,
 //! włącznik (aktywne = przycisk w zakładce Sterowanie), kolejność, nowe, usuń.
 
+use crate::macro_icons;
 use crate::ui_kit;
 use cam_i18n::tr;
 use cam_post::{Machine, Macro};
@@ -10,6 +11,27 @@ use eframe::egui::{self, Color32, RichText};
 pub struct MacrosWindow {
     pub open: bool,
     selected: usize,
+    /// Błąd ostatniego wyboru własnej ikony z pliku.
+    icon_error: Option<String>,
+}
+
+/// Kafel wyboru ikony (zaznaczony: niebieska ramka).
+fn tile(painter: &egui::Painter, r: egui::Rect, on: bool, hovered: bool) {
+    let fill = if on { BLUE.gamma_multiply(0.3) } else if hovered { Color32::from_rgb(48, 52, 59) } else { Color32::from_rgb(40, 43, 49) };
+    let stroke = if on { egui::Stroke::new(2.0, BLUE) } else { egui::Stroke::new(1.0, Color32::from_rgb(56, 61, 69)) };
+    painter.rect(r, 8.0, fill, stroke, egui::StrokeKind::Inside);
+}
+
+/// Przycisk makra tak, jak wygląda w zakładce Sterowanie (podgląd).
+fn preview_button(ui: &mut egui::Ui, icon: &str, name: &str) {
+    let (r, _) = ui.allocate_exact_size(egui::vec2(210.0, 52.0), egui::Sense::hover());
+    let p = ui.painter();
+    p.rect(r, 8.0, BLUE.gamma_multiply(0.45), egui::Stroke::new(1.0, BLUE), egui::StrokeKind::Inside);
+    let ir = egui::Rect::from_center_size(egui::pos2(r.left() + 26.0, r.center().y), egui::vec2(26.0, 26.0));
+    macro_icons::paint(ui, p, ir, icon, Color32::WHITE);
+    let galley = p.layout_no_wrap(name.to_string(), egui::FontId::proportional(15.0), Color32::WHITE);
+    let clip = egui::Rect::from_min_max(r.min, egui::pos2(r.right() - 8.0, r.max.y));
+    p.with_clip_rect(clip).galley(egui::pos2(r.left() + 48.0, r.center().y - galley.size().y / 2.0), galley, Color32::WHITE);
 }
 
 const GREEN: Color32 = Color32::from_rgb(70, 190, 110);
@@ -65,8 +87,10 @@ impl MacrosWindow {
                                     let name = if mc.name.trim().is_empty() { tr!("(bez nazwy)").to_string() } else { mc.name.clone() };
                                     let color = if mc.enabled { Color32::from_gray(235) } else { Color32::from_gray(150) };
                                     let galley = p.layout_no_wrap(name, egui::FontId::proportional(15.0), color);
+                                    let ir = egui::Rect::from_center_size(egui::pos2(r.left() + 22.0, r.center().y), egui::vec2(24.0, 24.0));
+                                    macro_icons::paint(ui, p, ir, &mc.icon, color);
                                     let clip = egui::Rect::from_min_max(r.min, egui::pos2(st.left() - 18.0, r.max.y));
-                                    p.with_clip_rect(clip).galley(egui::pos2(r.left() + 12.0, r.center().y - galley.size().y / 2.0), galley, color);
+                                    p.with_clip_rect(clip).galley(egui::pos2(r.left() + 42.0, r.center().y - galley.size().y / 2.0), galley, color);
                                     if resp.clicked() {
                                         self.selected = i;
                                     }
@@ -80,7 +104,7 @@ impl MacrosWindow {
                                 .add_sized([ui.available_width(), 34.0], egui::Button::new(RichText::new(tr!("Nowe makro")).strong()).fill(BLUE.gamma_multiply(0.35)).stroke(egui::Stroke::new(1.0, BLUE)))
                                 .clicked()
                             {
-                                m.macros.push(Macro { name: tr!("Nowe makro").into(), gcode: String::new(), enabled: true });
+                                m.macros.push(Macro { name: tr!("Nowe makro").into(), gcode: String::new(), enabled: true, icon: String::new() });
                                 self.selected = m.macros.len() - 1;
                                 changed = true;
                             }
@@ -136,13 +160,73 @@ impl MacrosWindow {
                                 }
                             });
                             ui.add_space(10.0);
+                            // --- ikona przycisku: gotowe, własna z pliku, podgląd ---
+                            ui_kit::title(ui, tr!("Ikona przycisku"));
+                            let cur = if mc.icon.is_empty() { "bolt".to_string() } else { mc.icon.clone() };
+                            let mut pick: Option<String> = None;
+                            let mut from_file = false;
+                            ui.horizontal_wrapped(|ui| {
+                                ui.spacing_mut().item_spacing = egui::vec2(6.0, 6.0);
+                                for (key, label) in macro_icons::builtin() {
+                                    let (r, resp) = ui.allocate_exact_size(egui::vec2(54.0, 54.0), egui::Sense::click());
+                                    tile(ui.painter(), r, cur == key, resp.hovered());
+                                    macro_icons::paint_builtin(ui.painter(), r.shrink(13.0), key, Color32::from_gray(235));
+                                    if resp.on_hover_text(label).clicked() {
+                                        pick = Some(if key == "bolt" { String::new() } else { key.to_string() });
+                                    }
+                                }
+                                if let Some(file) = cur.strip_prefix("file:") {
+                                    let (r, resp) = ui.allocate_exact_size(egui::vec2(54.0, 54.0), egui::Sense::hover());
+                                    tile(ui.painter(), r, true, false);
+                                    macro_icons::paint(ui, ui.painter(), r.shrink(11.0), &cur, Color32::WHITE);
+                                    resp.on_hover_text(tr!("Własna ikona: {}", file));
+                                }
+                                let (r, resp) = ui.allocate_exact_size(egui::vec2(120.0, 54.0), egui::Sense::click());
+                                tile(ui.painter(), r, false, resp.hovered());
+                                let p = ui.painter();
+                                let ir = egui::Rect::from_center_size(egui::pos2(r.center().x, r.top() + 18.0), egui::vec2(20.0, 20.0));
+                                macro_icons::paint_builtin(p, ir, "zup", Color32::from_gray(200));
+                                p.text(egui::pos2(r.center().x, r.bottom() - 14.0), egui::Align2::CENTER_CENTER, tr!("Z pliku… (PNG/SVG)"), egui::FontId::proportional(12.0), Color32::from_gray(215));
+                                if resp.on_hover_text(tr!("Własny obrazek: PNG lub SVG, najlepiej kwadratowy, jasny na przezroczystym tle.")).clicked() {
+                                    from_file = true;
+                                }
+                            });
+                            if let Some(k) = pick {
+                                if mc.icon != k {
+                                    mc.icon = k;
+                                    changed = true;
+                                }
+                                self.icon_error = None;
+                            }
+                            if from_file {
+                                if let Some(path) = rfd::FileDialog::new().add_filter(tr!("Obrazek PNG albo SVG"), &["png", "svg"]).pick_file() {
+                                    match macro_icons::import(&path) {
+                                        Ok(icon) => {
+                                            mc.icon = icon;
+                                            changed = true;
+                                            self.icon_error = None;
+                                        }
+                                        Err(e) => self.icon_error = Some(e),
+                                    }
+                                }
+                            }
+                            if let Some(e) = &self.icon_error {
+                                ui.label(RichText::new(e).color(Color32::from_rgb(235, 110, 100)));
+                            }
+                            ui.add_space(6.0);
+                            ui.horizontal(|ui| {
+                                ui.label(RichText::new(tr!("Podgląd:")).color(ui_kit::LABEL));
+                                let name = if mc.name.trim().is_empty() { tr!("(bez nazwy)").to_string() } else { mc.name.clone() };
+                                preview_button(ui, &mc.icon, &name);
+                            });
+                            ui.add_space(10.0);
                             ui_kit::title(ui, tr!("G-code"));
                             changed |= ui
                                 .add(
                                     egui::TextEdit::multiline(&mut mc.gcode)
                                         .code_editor()
                                         .font(egui::FontId::monospace(15.0))
-                                        .desired_rows(10)
+                                        .desired_rows(6)
                                         .desired_width(f32::INFINITY)
                                         .margin(egui::vec2(8.0, 6.0)),
                                 )
