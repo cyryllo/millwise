@@ -1898,11 +1898,24 @@ impl ControlTab {
         }
         self.rpm = self.rpm.clamp(lo, hi);
         let manual = m.spindle == cam_post::SpindleKind::Manual;
+        let dial = m.spindle == cam_post::SpindleKind::OnOff;
         let mut cmd: Option<String> = None;
         ui_kit::card(ui, |ui| {
             ui_kit::title(ui, tr!("Wrzeciono i chłodzenie"));
             if manual {
                 ui.label(RichText::new(tr!("Wrzeciono ręczne — włączasz je na frezarce.")).color(ui_kit::LABEL));
+            } else if dial {
+                // tylko włącz / wyłącz — obroty z pokrętła na wrzecionie
+                ui.horizontal(|ui| {
+                    let on_c = if spindle_on { Some(GREEN) } else { None };
+                    if touch_button(ui, tr!("Włącz"), on_c, ok, 100.0, TOUCH).on_hover_text("M3").clicked() {
+                        cmd = Some(format!("M3S{}", num(hi)));
+                    }
+                    if touch_button(ui, tr!("Wyłącz"), None, self.can_move(), 100.0, TOUCH).on_hover_text("M5").clicked() {
+                        cmd = Some("M5".into());
+                    }
+                    ui.add(egui::Label::new(RichText::new(tr!("obroty ustawiasz pokrętłem na wrzecionie")).small().color(ui_kit::LABEL)).wrap());
+                });
             } else {
                 ui.horizontal(|ui| {
                     let on_c = if spindle_on { Some(GREEN) } else { None };

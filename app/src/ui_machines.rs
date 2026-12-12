@@ -283,10 +283,17 @@ fn spindle(ui: &mut egui::Ui, m: &mut Machine) -> bool {
     let mut ch = false;
     ui.strong(tr!("Wrzeciono"));
     ui.horizontal(|ui| {
-        for s in [SpindleKind::Manual, SpindleKind::Pwm, SpindleKind::Vfd] {
+        for s in [SpindleKind::Manual, SpindleKind::OnOff, SpindleKind::Pwm, SpindleKind::Vfd] {
             ch |= ui.selectable_value(&mut m.spindle, s, s.label()).changed();
         }
     });
+    let hint = match m.spindle {
+        SpindleKind::Manual => tr!("Wrzeciono włączasz sam na frezarce; program nie czeka na rozpędzenie."),
+        SpindleKind::OnOff => tr!("Sterownik włącza i wyłącza wrzeciono (M3 / M5, np. przekaźnikiem); obroty ustawiasz pokrętłem na wrzecionie — program podaje w komentarzu, na ile."),
+        SpindleKind::Pwm => tr!("Sterownik włącza wrzeciono i ustawia obroty (M3 S…)."),
+        SpindleKind::Vfd => tr!("Falownik: sterownik włącza wrzeciono i ustawia obroty (M3 S…)."),
+    };
+    ui.label(egui::RichText::new(hint).small().weak());
     egui::Grid::new("m_spindle").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
         ch |= num(ui, tr!("Obroty min."), &mut m.rpm_min, 0.0..=100000.0, 100.0, tr!(" obr/min"));
         ch |= num(ui, tr!("Obroty maks."), &mut m.rpm_max, 0.0..=100000.0, 100.0, tr!(" obr/min"));

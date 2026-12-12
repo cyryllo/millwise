@@ -94,6 +94,9 @@ impl HomeCorner {
 pub enum SpindleKind {
     /// Frezarka ręczna — obroty ustawiane pokrętłem.
     Manual,
+    /// Wrzeciono z własnym pokrętłem obrotów (np. Kress), włączane przez sterownik
+    /// (M3/M5, np. przekaźnikiem) — bez sterowania obrotami.
+    OnOff,
     #[default]
     Pwm,
     /// Falownik (VFD).
@@ -104,6 +107,7 @@ impl SpindleKind {
     pub fn label(&self) -> &'static str {
         match self {
             SpindleKind::Manual => tr!("Ręczne (frezarka)"),
+            SpindleKind::OnOff => tr!("Włącz/wyłącz (np. Kress)"),
             SpindleKind::Pwm => "PWM",
             SpindleKind::Vfd => tr!("Falownik (VFD)"),
         }
@@ -260,6 +264,7 @@ impl Machine {
             coolant_flood: self.coolant_flood,
             rpm_min: if manual_spindle { 0.0 } else { self.rpm_min },
             rpm_max: if manual_spindle { 0.0 } else { self.rpm_max },
+            spindle_dial: self.spindle == SpindleKind::OnOff,
             header: self.header.clone(),
             footer: self.footer.clone(),
         }

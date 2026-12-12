@@ -1214,5 +1214,12 @@
  "{} operacji": "{} operations",
  "mieści się w polu": "fits the work area",
  "za duży na pole": "too big for the area",
- "Do modelu": "To the model"
+ "Do modelu": "To the model",
+ "Włącz/wyłącz (np. Kress)": "On/off (e.g. Kress)",
+ "Obroty ustaw pokretlem wrzeciona: {} obr/min": "Set the spindle dial to {} rpm",
+ "Wrzeciono włączasz sam na frezarce; program nie czeka na rozpędzenie.": "You switch the spindle on yourself at the machine; the program does not wait for it to spin up.",
+ "Sterownik włącza i wyłącza wrzeciono (M3 / M5, np. przekaźnikiem); obroty ustawiasz pokrętłem na wrzecionie — program podaje w komentarzu, na ile.": "The controller switches the spindle on and off (M3 / M5, e.g. with a relay); you set the speed with the dial on the spindle — the program says in a comment what to set.",
+ "Sterownik włącza wrzeciono i ustawia obroty (M3 S…).": "The controller switches the spindle on and sets the speed (M3 S…).",
+ "Falownik: sterownik włącza wrzeciono i ustawia obroty (M3 S…).": "VFD: the controller switches the spindle on and sets the speed (M3 S…).",
+ "obroty ustawiasz pokrętłem na wrzecionie": "set the speed with the dial on the spindle"
 }

@@ -79,6 +79,9 @@ pub struct PostSettings {
     /// Ograniczenie obrotów (0 = bez ograniczeń).
     pub rpm_min: f64,
     pub rpm_max: f64,
+    /// Obroty ustawiane pokrętłem na wrzecionie (np. Kress): przy włączeniu komentarz,
+    /// na ile je ustawić.
+    pub spindle_dial: bool,
     /// Własny początek programu (puste = domyślny).
     pub header: String,
     /// Własny koniec programu (puste = domyślny).
@@ -102,6 +105,7 @@ impl Default for PostSettings {
             coolant_flood: false,
             rpm_min: 0.0,
             rpm_max: 0.0,
+            spindle_dial: false,
             header: String::new(),
             footer: String::new(),
         }
@@ -363,6 +367,9 @@ pub fn emit(title: &str, ops: &[ProgramOp], s: &PostSettings) -> String {
             rpm = rpm.max(s.rpm_min);
         }
         if cur_rpm.is_none_or(|r| (r - rpm).abs() > 0.5) {
+            if s.spindle_dial {
+                w.comment(&tr!("Obroty ustaw pokretlem wrzeciona: {} obr/min", fmt_num(rpm, 0)));
+            }
             w.line(&format!("M3 S{}", fmt_num(rpm, 0)));
             if s.spindle_delay > 0.0 {
                 w.line(&format!("G4 P{}", fmt_num(s.spindle_delay, 1)));
@@ -525,6 +532,19 @@ mod tests {
         let ops = [ProgramOp { name: "a", tool: &tool, rpm: 1000.0, safe_z: 5.0, toolpath: &tp }];
         let g = emit("t", &ops, &PostSettings { arcs: false, ..Default::default() });
         assert!(!g.contains("G3") && !g.contains("G2 "));
+    }
+
+    #[test]
+    fn dial_spindle_says_how_to_set_the_speed() {
+        let tool = Tool::default();
+        let tp = sample_path();
+        let ops = [ProgramOp { name: "a", tool: &tool, rpm: 30000.0, safe_z: 5.0, toolpath: &tp }];
+        let g = emit("t", &ops, &PostSettings { spindle_dial: true, rpm_max: 29000.0, ..Default::default() });
+        // sterownik i tak włącza wrzeciono (przekaźnik), a komentarz mówi, na ile ustawić pokrętło
+        assert!(g.contains("M3 S29000") && g.contains("M5"));
+        assert!(g.contains("pokretlem") && g.contains("29000"));
+        let g = emit("t", &ops, &PostSettings::default());
+        assert!(!g.contains("pokretlem"));
     }
 
     #[test]
