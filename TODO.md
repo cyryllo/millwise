@@ -61,6 +61,11 @@ krzywych 2D, symulacja na GPU i „Ścieżki”. W projekcie jest zawsze jeden m
       narożnika (lewy przód itd.), wymiary płytki zapisane z maszyną, jak
       grubość płytki sondy Z.
 
+- [ ] Kopiowanie i wklejanie nie działa w polach edycji makr (Maszyny ›
+      Makra…), zgłoszone 2026-12-12. Sprawdzić, czy dotyczy wszystkich pól
+      tekstowych — prawdopodobna przyczyna: eframe w `Cargo.toml` ma
+      `default-features = false` bez funkcji schowka (`clipboard`).
+
 **Paczki i program**
 
 - [ ] Sprawdzanie aktualizacji.
