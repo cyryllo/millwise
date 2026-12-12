@@ -58,6 +58,11 @@ krzywych 2D, symulacja na GPU i „Ścieżki”. W projekcie jest zawsze jeden m
       uwzględnieniem grubości ścianek płytki i średnicy narzędzia. Wybór
       narożnika (lewy przód itd.), wymiary płytki zapisane z maszyną, jak
       grubość płytki sondy Z.
+- [ ] Oprawki dla wrzecion (pomysł użytkownika, 2026-12-12; zakres do
+      ustalenia): oprawka / tulejka zaciskowa wrzeciona (np. ER11, ER16,
+      ER20) zapisana przy maszynie — jakie średnice chwytu narzędzi pasują,
+      wymiary oprawki do sprawdzania kolizji z materiałem i modelem 3D
+      (dziś sprawdzany jest tylko chwyt narzędzia), wysięg narzędzia.
 
 
 **Paczki i program**
