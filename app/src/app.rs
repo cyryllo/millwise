@@ -3063,10 +3063,11 @@ impl eframe::App for CamApp {
             self.sim.tick(&ctx);
             let machine_label = machine.controller.label().to_string();
             let machining = self.control.enabled;
+            let can_machine = self.doc.ops.iter().any(|o| o.enabled);
             let mut gcode_action = None;
             egui::Panel::left("sim").resizable(false).exact_size(320.0).show(ui, |ui| {
                 self.sim.panel(ui, |ui| {
-                    gcode_action = ui_ops::gcode_buttons(ui, &machine_label, machining);
+                    gcode_action = ui_ops::gcode_buttons(ui, &machine_label, machining, can_machine);
                     ui.separator();
                 })
             });

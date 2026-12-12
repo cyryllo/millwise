@@ -311,7 +311,8 @@ pub fn ops_panel(
 
     // --- G-code ---
     ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
-        if let Some(a) = gcode_buttons(ui, machine_label, machining) {
+        let can_machine = doc.ops.iter().any(|o| o.enabled);
+        if let Some(a) = gcode_buttons(ui, machine_label, machining, can_machine) {
             action = a;
         }
         // kolejny krok po operacjach: symulacja, potem eksport
@@ -330,7 +331,8 @@ pub fn ops_panel(
 /// Przyciski G-code (podgląd i eksport, po pół szerokości) z nazwą postprocesora pod nimi;
 /// z modułem sterowania (`machining`) nad nimi szeroki „Obrabiaj”.
 /// Do wywołania w układzie od dołu (`bottom_up`); w panelu operacji i w symulacji.
-pub fn gcode_buttons(ui: &mut egui::Ui, machine_label: &str, machining: bool) -> Option<OpsAction> {
+/// `can_machine`: są włączone operacje (inaczej „Obrabiaj” nieaktywny).
+pub fn gcode_buttons(ui: &mut egui::Ui, machine_label: &str, machining: bool, can_machine: bool) -> Option<OpsAction> {
     let mut action = None;
     ui.add_space(4.0);
     ui.label(RichText::new(tr!("Postprocesor z maszyny: {}", machine_label)).small().weak());
@@ -358,12 +360,24 @@ pub fn gcode_buttons(ui: &mut egui::Ui, machine_label: &str, machining: bool) ->
     });
     if machining {
         let green = Color32::from_rgb(70, 190, 110);
-        let machine = egui::Button::new(RichText::new(tr!("Obrabiaj")).size(15.0).color(Color32::WHITE).strong())
-            .fill(green.gamma_multiply(0.3))
-            .stroke(egui::Stroke::new(1.0, green));
+        let icon = egui::Atom::paint(egui::vec2(26.0, 26.0), move |ui: &egui::Ui, args: egui::AtomPaintArgs| {
+            let mut painter = ui.painter().clone();
+            if !can_machine {
+                painter.multiply_opacity(0.35);
+            }
+            icons::draw(&painter, args.rect, icons::Icon::Machining);
+        });
+        let label = RichText::new(tr!("Obrabiaj")).size(15.0).strong();
+        let machine = if can_machine {
+            egui::Button::new((icon, label.color(Color32::WHITE))).fill(green.gamma_multiply(0.3)).stroke(egui::Stroke::new(1.0, green))
+        } else {
+            egui::Button::new((icon, label))
+        };
         if ui
-            .add_sized(egui::vec2(row.x, 40.0), machine)
+            .add_enabled_ui(can_machine, |ui| ui.add_sized(egui::vec2(row.x, 40.0), machine))
+            .inner
             .on_hover_text(tr!("Zakładka Sterowanie z programem z tego projektu"))
+            .on_disabled_hover_text(tr!("Brak włączonych operacji — nie ma czego obrabiać"))
             .clicked()
         {
             action = Some(OpsAction::Machine);

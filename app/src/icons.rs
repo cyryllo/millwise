@@ -54,6 +54,7 @@ pub enum Icon {
     ToolChange,
     GoZero,
     ZeroXYZ,
+    Machining,
 }
 
 const BLUE: Color32 = Color32::from_rgb(52, 120, 220);
@@ -477,6 +478,20 @@ pub fn draw(painter: &egui::Painter, r: Rect, icon: Icon) {
             dashed(vec![p(33.0, 7.0), p(15.0, 25.0)], st(1.6, WHITE));
             poly(&[(12.0, 28.0), (13.5, 20.5), (19.5, 26.5)], WHITE, Stroke::NONE);
             painter.circle_filled(p(33.0, 7.0), 3.5 * k, RED);
+        }
+        Icon::Machining => {
+            // wrzeciono z frezem w materiale i wióry
+            painter.rect(rect(11.0, 2.0, 18.0, 13.0), 2.0 * k, BLUE, st(1.0, OUTLINE), StrokeKind::Inside);
+            painter.rect_filled(rect(16.0, 15.0, 8.0, 4.0), 0.0, STEEL_DARK);
+            painter.rect_filled(rect(17.5, 19.0, 5.0, 12.0), 0.0, STEEL);
+            for d in [2.0, 6.0] {
+                line(&[(17.5, 21.0 + d), (22.5, 19.5 + d)], st(1.0, LINE_DARK));
+            }
+            painter.rect(rect(3.0, 29.0, 34.0, 8.0), k, AMBER, st(1.0, OUTLINE), StrokeKind::Inside);
+            painter.rect_filled(rect(16.5, 29.0, 7.0, 3.0), 0.0, HOLE);
+            for (x, y) in [(9.0, 25.0), (12.0, 21.5), (28.0, 24.0), (31.5, 20.5)] {
+                painter.circle_filled(p(x, y), 1.4 * k, AMBER);
+            }
         }
         Icon::ZeroXYZ => {
             // trzy osie z punktu zera
