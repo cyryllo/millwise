@@ -606,6 +606,17 @@ impl CamApp {
         }
     }
 
+    /// „Obrabiaj”: zakładka Sterowanie z programem z bieżącego projektu.
+    fn open_machining(&mut self) {
+        if !self.control.enabled {
+            return;
+        }
+        self.stop_mode();
+        self.ensure_complete();
+        self.control.use_project();
+        self.mode = ViewMode::Control;
+    }
+
     fn export_gcode(&mut self) {
         self.ensure_complete();
         let machine = self.machine();
@@ -3051,15 +3062,17 @@ impl eframe::App for CamApp {
             self.sim.sync(&ctx, &self.doc, &self.tools, &machine);
             self.sim.tick(&ctx);
             let machine_label = machine.controller.label().to_string();
+            let machining = self.control.enabled;
             let mut gcode_action = None;
             egui::Panel::left("sim").resizable(false).exact_size(320.0).show(ui, |ui| {
                 self.sim.panel(ui, |ui| {
-                    gcode_action = ui_ops::gcode_buttons(ui, &machine_label);
+                    gcode_action = ui_ops::gcode_buttons(ui, &machine_label, machining);
                     ui.separator();
                 })
             });
             match gcode_action {
                 Some(OpsAction::ExportGcode) => self.export_gcode(),
+                Some(OpsAction::Machine) => self.open_machining(),
                 Some(OpsAction::PreviewGcode) => {
                     self.ensure_complete();
                     match self.preview_lines() {
@@ -3104,8 +3117,9 @@ impl eframe::App for CamApp {
             // w zakładce modelu nie klika się krzywych
             let picking = self.pick_target.filter(|_| self.toolbar.current().op_template(1.0).is_some() && self.mode != ViewMode::Model);
             let mut action = OpsAction::None;
+            let machining = self.control.enabled;
             egui::Panel::left("ops").resizable(true).default_size(310.0).show(ui, |ui| {
-                action = ui_ops::ops_panel(ui, &mut self.doc, &self.tools, &mut self.ops_ui, picking, &machine_label);
+                action = ui_ops::ops_panel(ui, &mut self.doc, &self.tools, &mut self.ops_ui, picking, &machine_label, machining);
             });
             egui::Panel::right("geometry").resizable(true).default_size(260.0).show(ui, |ui| self.side_panel(ui));
             if self.show_history {
@@ -3118,6 +3132,7 @@ impl eframe::App for CamApp {
             match action {
                 OpsAction::None => {}
                 OpsAction::ExportGcode => self.export_gcode(),
+                OpsAction::Machine => self.open_machining(),
                 OpsAction::Automation => self.open_automation(),
                 OpsAction::Simulate => {
                     self.stop_mode();

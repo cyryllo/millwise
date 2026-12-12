@@ -17,6 +17,8 @@ pub enum OpsAction {
     ExportGcode,
     /// Przejście do symulacji obróbki.
     Simulate,
+    /// Obróbka na maszynie: zakładka Sterowanie z programem z projektu.
+    Machine,
     /// Okno automatyzacji.
     Automation,
     /// Włącz dodawanie/usuwanie krzywych do operacji `i`.
@@ -97,6 +99,7 @@ pub fn ops_panel(
     state: &mut OpsUi,
     picking: Option<usize>,
     machine_label: &str,
+    machining: bool,
 ) -> OpsAction {
     let mut action = OpsAction::None;
     ui.add_space(4.0);
@@ -303,7 +306,7 @@ pub fn ops_panel(
 
     // --- G-code ---
     ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
-        if let Some(a) = gcode_buttons(ui, machine_label) {
+        if let Some(a) = gcode_buttons(ui, machine_label, machining) {
             action = a;
         }
         // kolejny krok po operacjach: symulacja, potem eksport
@@ -319,31 +322,54 @@ pub fn ops_panel(
     action
 }
 
-/// Przyciski G-code (podgląd i eksport, po pół szerokości) z nazwą postprocesora pod nimi.
+/// Przyciski G-code (podgląd i eksport, po pół szerokości) z nazwą postprocesora pod nimi;
+/// z modułem sterowania (`machining`) obok eksportu „Obrabiaj”, a podgląd w rzędzie nad nimi.
 /// Do wywołania w układzie od dołu (`bottom_up`); w panelu operacji i w symulacji.
-pub fn gcode_buttons(ui: &mut egui::Ui, machine_label: &str) -> Option<OpsAction> {
+pub fn gcode_buttons(ui: &mut egui::Ui, machine_label: &str, machining: bool) -> Option<OpsAction> {
     let mut action = None;
     ui.add_space(4.0);
     ui.label(RichText::new(tr!("Postprocesor z maszyny: {}", machine_label)).small().weak());
-    // dwa przyciski G-code, każdy na pół szerokości przycisku symulacji
     let row = egui::vec2(ui.available_width(), 32.0);
-    ui.allocate_ui_with_layout(row, egui::Layout::left_to_right(egui::Align::Center), |ui| {
-        let gap = ui.spacing().item_spacing.x;
-        let size = egui::vec2((row.x - gap) / 2.0, 32.0);
-        let amber = Color32::from_rgb(230, 170, 70);
-        let preview = egui::Button::new(RichText::new(tr!("Podgląd G-code")).color(Color32::WHITE))
+    let gap = ui.spacing().item_spacing.x;
+    let half = egui::vec2((row.x - gap) / 2.0, 32.0);
+    let amber = Color32::from_rgb(230, 170, 70);
+    let preview = || {
+        egui::Button::new(RichText::new(tr!("Podgląd G-code")).color(Color32::WHITE))
             .fill(amber.gamma_multiply(0.2))
-            .stroke(egui::Stroke::new(1.0, amber));
-        if ui.add_sized(size, preview).clicked() {
-            action = Some(OpsAction::PreviewGcode);
-        }
-        let export = egui::Button::new(RichText::new(tr!("Eksportuj G-code…")).color(Color32::WHITE))
-            .fill(Color32::from_rgb(31, 51, 80))
-            .stroke(egui::Stroke::new(1.0, Color32::from_rgb(61, 127, 224)));
-        if ui.add_sized(size, export).clicked() {
-            action = Some(OpsAction::ExportGcode);
+            .stroke(egui::Stroke::new(1.0, amber))
+    };
+    let export = egui::Button::new(RichText::new(tr!("Eksportuj G-code…")).color(Color32::WHITE))
+        .fill(Color32::from_rgb(31, 51, 80))
+        .stroke(egui::Stroke::new(1.0, Color32::from_rgb(61, 127, 224)));
+    // układ od dołu: najpierw dolny rząd
+    ui.allocate_ui_with_layout(row, egui::Layout::left_to_right(egui::Align::Center), |ui| {
+        if machining {
+            if ui.add_sized(half, export).clicked() {
+                action = Some(OpsAction::ExportGcode);
+            }
+            let green = Color32::from_rgb(70, 190, 110);
+            let machine = egui::Button::new(RichText::new(tr!("Obrabiaj")).color(Color32::WHITE).strong())
+                .fill(green.gamma_multiply(0.3))
+                .stroke(egui::Stroke::new(1.0, green));
+            if ui
+                .add_sized(half, machine)
+                .on_hover_text(tr!("Zakładka Sterowanie z programem z tego projektu"))
+                .clicked()
+            {
+                action = Some(OpsAction::Machine);
+            }
+        } else {
+            if ui.add_sized(half, preview()).clicked() {
+                action = Some(OpsAction::PreviewGcode);
+            }
+            if ui.add_sized(half, export).clicked() {
+                action = Some(OpsAction::ExportGcode);
+            }
         }
     });
+    if machining && ui.add_sized(row, preview()).clicked() {
+        action = Some(OpsAction::PreviewGcode);
+    }
     action
 }
 

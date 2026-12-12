@@ -225,14 +225,22 @@ pub fn dot_label(ui: &mut egui::Ui, color: Color32, filled: bool, text: RichText
 }
 
 /// Przycisk pod palec: pełna szerokość albo `width`, wysokość `h`, opcjonalny kolor.
+/// Szerokość jest stała — dłuższy napis łamie się na kolejne wiersze (przycisk rośnie
+/// w dół), zamiast rozpychać kolumnę poza panel.
 pub fn touch_button(ui: &mut egui::Ui, text: &str, color: Option<Color32>, enabled: bool, width: f32, h: f32) -> egui::Response {
     let mut b = egui::Button::new(RichText::new(text).size(if h >= TOUCH_BIG { 17.0 } else { 15.0 }))
+        .wrap()
         .min_size(egui::vec2(width, h))
         .corner_radius(6.0);
     if let Some(c) = color {
         b = b.fill(c.gamma_multiply(0.45)).stroke(Stroke::new(1.0, c));
     }
-    ui.add_enabled(enabled, b)
+    let width = width.min(ui.available_width()).max(1.0);
+    ui.allocate_ui_with_layout(egui::vec2(width, h), egui::Layout::top_down_justified(egui::Align::Center), |ui| {
+        ui.set_max_width(width);
+        ui.add_enabled(enabled, b)
+    })
+    .inner
 }
 
 /// Krótka nazwa portu do pokazania: `/dev/ttyUSB0`, a dla stałej nazwy z by-id — jej koniec.
@@ -497,7 +505,7 @@ impl ControlTab {
         let prog = self.parsed(m).map(|(s, p)| (self.done_lines(&s).unwrap_or(0), p));
         egui::CentralPanel::default().show(ui, |ui| {
             let rect = ui.available_rect_before_wrap();
-            self.work_view(ui, rect, stock, prog);
+            self.work_view(ui, rect, m, stock, prog);
         });
         self.pause_box(&ctx);
         self.job_keys(&ctx);
@@ -554,7 +562,7 @@ impl ControlTab {
             ui.add_space(4.0);
             ui.horizontal(|ui| {
                 ui.label(RichText::new(tr!("Maszyna")).color(ui_kit::LABEL));
-                ui.label(RichText::new(format!("{} · {}", m.name, m.controller.label())).size(15.0).strong());
+                ui.add(egui::Label::new(RichText::new(format!("{} · {}", m.name, m.controller.label())).size(15.0).strong()).wrap());
             })
             .response
             .on_hover_text(if self.locks_machine() {
@@ -576,12 +584,14 @@ impl ControlTab {
 
             if connected || matches!(conn, ConnState::Connecting { .. }) {
                 let busy = self.job_active();
-                if touch_button(ui, tr!("Rozłącz"), None, !busy, ui.available_width(), TOUCH_BIG)
-                    .on_disabled_hover_text(tr!("Najpierw zatrzymaj program"))
-                    .clicked()
-                {
-                    self.send(ctx, Request::Disconnect);
-                }
+                ui.allocate_ui_with_layout(egui::vec2(ui.available_width(), TOUCH), egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if touch_button(ui, tr!("Rozłącz"), None, !busy, 120.0, TOUCH)
+                        .on_disabled_hover_text(tr!("Najpierw zatrzymaj program"))
+                        .clicked()
+                    {
+                        self.send(ctx, Request::Disconnect);
+                    }
+                });
                 if let ConnState::Connecting { .. } = &conn {
                     ui.horizontal(|ui| {
                         ui.spinner();
@@ -837,12 +847,34 @@ impl ControlTab {
     }
 
     /// Widok z góry w układzie przedmiotu: półfabrykat, zero, położenie narzędzia.
-    fn work_view(&self, ui: &mut egui::Ui, rect: egui::Rect, stock: Option<cam_geom::Aabb2>, prog: Option<(usize, std::sync::Arc<cam_cnc::gcode::Parsed>)>) {
+    /// Pole robocze maszyny w układzie przedmiotu [x0, y0, x1, y1]: tylko przy połączeniu,
+    /// z pozycji maszynowej i przesunięcia układu (WCO). Strona osi z położenia: pozycja
+    /// maszynowa ujemna (GRBL: zero w punkcie bazowania, ruch w minus) → pole od −skoku do 0,
+    /// dodatnia → od 0 do skoku. Pewne po bazowaniu.
+    fn machine_area(&self, m: &Machine) -> Option<[f64; 4]> {
+        if !self.snap.conn.is_connected() || m.travel_x <= 0.0 || m.travel_y <= 0.0 {
+            return None;
+        }
+        let st = &self.snap.status;
+        let (mp, wco) = (st.mpos?, st.wco?);
+        let range = |i: usize, t: f64| if mp[i] > 0.5 { (0.0, t) } else { (-t, 0.0) };
+        let ((ax0, ax1), (ay0, ay1)) = (range(0, m.travel_x), range(1, m.travel_y));
+        Some([ax0 - wco[0], ay0 - wco[1], ax1 - wco[0], ay1 - wco[1]])
+    }
+
+    fn work_view(&self, ui: &mut egui::Ui, rect: egui::Rect, m: &Machine, stock: Option<cam_geom::Aabb2>, prog: Option<(usize, std::sync::Arc<cam_cnc::gcode::Parsed>)>) {
         let painter = ui.painter_at(rect);
         painter.rect_filled(rect, 0.0, Color32::from_rgb(22, 24, 27));
         let tool = self.snap.status.wpos.filter(|_| self.snap.conn.is_connected());
+        let area = self.machine_area(m);
         // obszar do pokazania [mm]
         let (mut x0, mut y0, mut x1, mut y1) = (-20.0f64, -20.0f64, 120.0f64, 80.0f64);
+        if let Some([ax0, ay0, ax1, ay1]) = area {
+            x0 = x0.min(ax0 - 10.0);
+            y0 = y0.min(ay0 - 10.0);
+            x1 = x1.max(ax1 + 10.0);
+            y1 = y1.max(ay1 + 10.0);
+        }
         if let Some(b) = stock {
             x0 = x0.min(b.min.x - 15.0);
             y0 = y0.min(b.min.y - 15.0);
@@ -880,6 +912,21 @@ impl ControlTab {
         while g <= y1 {
             painter.line_segment([to(x0, g), to(x1, g)], grid);
             g += step;
+        }
+        if let Some([ax0, ay0, ax1, ay1]) = area {
+            // zarys pola roboczego: linia przerywana i opis w rogu
+            let c = Color32::from_rgb(200, 160, 70);
+            let (a, b, cc, d) = (to(ax0, ay0), to(ax1, ay0), to(ax1, ay1), to(ax0, ay1));
+            for (p, q) in [(a, b), (b, cc), (cc, d), (d, a)] {
+                painter.extend(egui::Shape::dashed_line(&[p, q], Stroke::new(1.5, c), 8.0, 5.0));
+            }
+            painter.text(
+                d + egui::vec2(6.0, 4.0),
+                egui::Align2::LEFT_TOP,
+                tr!("pole robocze {} × {} mm", num(m.travel_x), num(m.travel_y)),
+                egui::FontId::proportional(12.0),
+                c,
+            );
         }
         if let Some(b) = stock {
             let r = egui::Rect::from_two_pos(to(b.min.x, b.min.y), to(b.max.x, b.max.y));
@@ -1303,7 +1350,8 @@ impl ControlTab {
                     ui.label(RichText::new(hint).small().color(ui_kit::LABEL));
                 });
             });
-            let size = egui::vec2(88.0, 64.0);
+            // kwadratowe pola pod palec
+            let size = egui::vec2(84.0, 84.0);
             // (etykieta, kierunek); pusta etykieta = strzałka ukośna
             let rows: [[(&str, [f64; 3]); 3]; 3] = [
                 [("", [-1.0, 1.0, 0.0]), ("Y+", [0.0, 1.0, 0.0]), ("", [1.0, 1.0, 0.0])],

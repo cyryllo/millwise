@@ -90,6 +90,13 @@ impl ControlTab {
         }
     }
 
+    /// Źródło programu: bieżący projekt (przycisk „Obrabiaj”); w trakcie pracy bez zmian.
+    pub fn use_project(&mut self) {
+        if !self.job_active() {
+            self.source = 0;
+        }
+    }
+
     pub fn project_key(&self) -> Option<u64> {
         self.project_key
     }

@@ -1172,5 +1172,8 @@
  "— brak —": "— none —",
  "„Tylko odblokuj” ($X) zdejmuje blokadę bez bazowania — gdy chcesz ręcznie zjechać z krańcówki.": "„Unlock only” ($X) removes the lock without homing — when you want to jog off a limit switch.",
  "„z kształtu”: okrąg w rozmiarze wiertła to wiercenie (większy niż frez: frezowanie otworu), kontur zewnętrzny to profil zewnętrzny, kontur w środku detalu to profil wewnętrzny, linia otwarta to grawer. Wybory dla warstw są zapamiętywane.": "„from the shape”: a circle the size of a drill is drilling (larger than the cutter: hole milling), an outer contour is an outside profile, a contour inside a part is an inside profile, an open line is engraving. The choices for layers are remembered.",
- "− / + = o 10%": "− / + = by 10%"
+ "− / + = o 10%": "− / + = by 10%",
+ "Obrabiaj": "Run on machine",
+ "Zakładka Sterowanie z programem z tego projektu": "The Control tab with the program from this project",
+ "pole robocze {} × {} mm": "work area {} × {} mm"
 }
