@@ -1221,5 +1221,8 @@
  "Sterownik włącza i wyłącza wrzeciono (M3 / M5, np. przekaźnikiem); obroty ustawiasz pokrętłem na wrzecionie — program podaje w komentarzu, na ile.": "The controller switches the spindle on and off (M3 / M5, e.g. with a relay); you set the speed with the dial on the spindle — the program says in a comment what to set.",
  "Sterownik włącza wrzeciono i ustawia obroty (M3 S…).": "The controller switches the spindle on and sets the speed (M3 S…).",
  "Falownik: sterownik włącza wrzeciono i ustawia obroty (M3 S…).": "VFD: the controller switches the spindle on and sets the speed (M3 S…).",
- "obroty ustawiasz pokrętłem na wrzecionie": "set the speed with the dial on the spindle"
+ "obroty ustawiasz pokrętłem na wrzecionie": "set the speed with the dial on the spindle",
+ "Ostatnio otwierane": "Recent files",
+ "Nie ma już tego pliku: {}": "This file is gone: {}",
+ "Wyczyść listę": "Clear the list"
 }

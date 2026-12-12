@@ -122,6 +122,8 @@ pub struct CamApp {
     machines: MachineLibrary,
     machines_window: MachinesWindow,
     macros_window: crate::ui_macros::MacrosWindow,
+    /// Ostatnio otwierane pliki (menu Plik), najnowszy pierwszy.
+    recent: Vec<PathBuf>,
     toolbar: Toolbar,
     /// Operacja, do której kliknięcia dodają krzywe (None = zostanie utworzona przy pierwszym kliknięciu).
     pick_target: Option<usize>,
@@ -200,6 +202,7 @@ impl CamApp {
             machines,
             machines_window: MachinesWindow::default(),
             macros_window: Default::default(),
+            recent: storage::load_recent(),
             toolbar: Toolbar::default(),
             pick_target: None,
             edit: EditParams::default(),
@@ -382,7 +385,16 @@ impl CamApp {
         self.machines.active().cloned().unwrap_or_default()
     }
 
+    /// Zapamiętuje plik na liście „Ostatnio otwierane”.
+    fn remember_recent(&mut self, path: &Path) {
+        if path.exists() {
+            storage::push_recent(&mut self.recent, path);
+            storage::save_recent(&self.recent);
+        }
+    }
+
     fn open_any(&mut self, path: PathBuf) {
+        self.remember_recent(&path);
         // .camsoft — projekty z wcześniejszej wersji (przed zmianą nazwy)
         let is_project = path.extension().is_some_and(|e| e.eq_ignore_ascii_case("millwise") || e.eq_ignore_ascii_case("camsoft"));
         if is_project {
@@ -521,6 +533,7 @@ impl CamApp {
     fn add_files(&mut self, paths: Vec<PathBuf>) {
         let mut added = Vec::new();
         for path in paths {
+            self.remember_recent(&path);
             if self.doc.contours.is_empty() && self.doc.ops.is_empty() && self.doc.stock.model.is_none() {
                 self.open_any(path);
                 continue;
@@ -593,6 +606,7 @@ impl CamApp {
         };
         match storage::save_project(&self.doc, &self.tools, &path) {
             Ok(()) => {
+                self.remember_recent(&path);
                 self.doc.project_path = Some(path.clone());
                 self.info = Some(tr!("Zapisano projekt {}", path.display()));
             }
@@ -1616,6 +1630,32 @@ impl CamApp {
                     .clicked()
                 {
                     self.add_dialog();
+                }
+                // ostatnio otwierane: nazwa pliku, pełna ścieżka w podpowiedzi; brakujące wyszarzone
+                if !self.recent.is_empty() {
+                    ui.separator();
+                    ui.label(RichText::new(tr!("Ostatnio otwierane")).small().color(ui_kit::LABEL));
+                    let mut open: Option<PathBuf> = None;
+                    for p in &self.recent {
+                        let name = p.file_name().map_or_else(|| p.display().to_string(), |n| n.to_string_lossy().into_owned());
+                        let dir = p.parent().map(|d| d.display().to_string()).unwrap_or_default();
+                        let exists = p.exists();
+                        let r = ui
+                            .add_enabled(exists, egui::Button::new(name).right_text(RichText::new(short_dir(&dir)).small().color(ui_kit::LABEL)))
+                            .on_hover_text(p.display().to_string())
+                            .on_disabled_hover_text(tr!("Nie ma już tego pliku: {}", p.display()));
+                        if r.clicked() {
+                            open = Some(p.clone());
+                        }
+                    }
+                    if ui.button(RichText::new(tr!("Wyczyść listę")).small()).clicked() {
+                        self.recent.clear();
+                        storage::save_recent(&self.recent);
+                    }
+                    if let Some(p) = open {
+                        ui.close();
+                        self.open_any(p);
+                    }
                 }
                 ui.separator();
                 if ui.button(tr!("Zapisz projekt  (Ctrl+S)")).clicked() {
@@ -3319,4 +3359,12 @@ fn draw_badge(painter: &egui::Painter, rect: egui::Rect, badge: crate::history::
         }
         Badge::None => {}
     }
+}
+
+/// Krótki katalog do listy „Ostatnio otwierane”: `~` zamiast katalogu domowego, najwyżej dwa ostatnie człony.
+fn short_dir(dir: &str) -> String {
+    let home = std::env::var("HOME").unwrap_or_default();
+    let d = if !home.is_empty() && dir.starts_with(&home) { format!("~{}", &dir[home.len()..]) } else { dir.to_string() };
+    let parts: Vec<&str> = d.split('/').filter(|x| !x.is_empty()).collect();
+    if parts.len() > 2 { format!("…/{}", parts[parts.len() - 2..].join("/")) } else { d }
 }

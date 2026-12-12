@@ -92,6 +92,42 @@ pub fn save_bool(key: &str, on: bool) {
     let _ = std::fs::write(&p, serde_json::to_string_pretty(&v).unwrap_or_default());
 }
 
+// ---------- ostatnio otwierane ----------
+
+/// Najwięcej zapamiętanych plików na liście „Ostatnio otwierane”.
+pub const RECENT_MAX: usize = 8;
+
+/// Ostatnio otwierane pliki (najnowszy pierwszy) z `settings.json`.
+pub fn load_recent() -> Vec<PathBuf> {
+    let read = || -> Option<Vec<PathBuf>> {
+        let text = std::fs::read_to_string(config_file("settings.json")?).ok()?;
+        let v: serde_json::Value = serde_json::from_str(&text).ok()?;
+        Some(v.get("recent_files")?.as_array()?.iter().filter_map(|x| x.as_str()).map(PathBuf::from).collect())
+    };
+    read().unwrap_or_default()
+}
+
+pub fn save_recent(list: &[PathBuf]) {
+    let Some(p) = config_file("settings.json") else { return };
+    let mut v: serde_json::Value = std::fs::read_to_string(&p)
+        .ok()
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or_else(|| serde_json::json!({}));
+    v["recent_files"] = serde_json::Value::Array(list.iter().map(|p| serde_json::Value::String(p.display().to_string())).collect());
+    if let Some(dir) = p.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    let _ = std::fs::write(&p, serde_json::to_string_pretty(&v).unwrap_or_default());
+}
+
+/// Dopisuje plik na początek listy (bez powtórzeń, najwyżej `RECENT_MAX`).
+pub fn push_recent(list: &mut Vec<PathBuf>, path: &Path) {
+    let path = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    list.retain(|p| *p != path);
+    list.insert(0, path);
+    list.truncate(RECENT_MAX);
+}
+
 // ---------- automatyzacja ----------
 
 /// Zapamiętane wybory „co zrobić z warstwą” (nazwa warstwy → kategoria).
