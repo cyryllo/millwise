@@ -347,6 +347,22 @@ pub fn touch_macro_button(ui: &mut egui::Ui, icon: &str, text: &str, enabled: bo
     .inner
 }
 
+/// Adres połączenia: port maszyny; symulowana maszyna dostaje pole robocze i
+/// narożnik bazowania z ustawień maszyny (żeby pole na widoku zgadzało się z ustawieniami).
+fn sim_address(m: &Machine) -> String {
+    if !m.port.starts_with("sim:") || m.port.contains("travel=") {
+        return m.port.clone();
+    }
+    let home = match m.home {
+        HomeCorner::FrontLeft => "fl",
+        HomeCorner::FrontRight => "fr",
+        HomeCorner::BackLeft => "bl",
+        HomeCorner::BackRight => "br",
+    };
+    let sep = if m.port.contains('?') { '&' } else { '?' };
+    format!("{}{sep}travel={},{},{}&home={home}", m.port, m.travel_x, m.travel_y, m.travel_z)
+}
+
 /// Krótka nazwa portu do pokazania: `/dev/ttyUSB0`; stała nazwa z by-id tylko wtedy,
 /// gdy urządzenia nie ma (wtedy jej koniec). Pełny opis jest w oknie wyboru portu.
 pub fn port_label(port: &str) -> String {
@@ -531,7 +547,7 @@ impl ControlTab {
             return;
         }
         self.seen_failure = None;
-        let req = Request::Connect { port: m.port.clone(), baud: m.baud, auto_tool_change: auto_tool_change(m) };
+        let req = Request::Connect { port: sim_address(m), baud: m.baud, auto_tool_change: auto_tool_change(m) };
         self.send(ctx, req);
     }
 

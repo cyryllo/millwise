@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 
 const PLANNER: usize = 15;
 const RX: usize = 128;
-/// Pole robocze w układzie maszyny (bazowanie w prawym tylnym górnym rogu: 0,0,0).
+/// Domyślne pole robocze (bazowanie w prawym tylnym górnym rogu: 0,0,0, jak w GRBL).
 const TRAVEL: [f64; 3] = [600.0, 400.0, 80.0];
 /// Wysokość płytki sondy w układzie maszyny.
 const PLATE_Z: f64 = -32.417;
@@ -76,6 +76,11 @@ pub struct SimController {
     v4: bool,
     /// Start płytki trwa do tej chwili (`boot=ms`): do tego czasu cisza i nic nie przyjmuje.
     boot_until: Option<Instant>,
+    /// Pole robocze w układzie maszyny: najmniejsze i największe położenie osi.
+    /// Punkt bazowania to 0; pole biegnie od niego w stronę przeciwnego narożnika
+    /// (`travel=X,Y,Z&home=fl` — jak FluidNC bazujący w lewym przednim rogu: X, Y od 0 w górę).
+    lo: [f64; 3],
+    hi: [f64; 3],
 }
 
 fn fmt3(v: [f64; 3]) -> String {
@@ -94,8 +99,8 @@ impl SimController {
             rx_bytes: 0,
             planner: VecDeque::new(),
             current: None,
-            mpos: [-TRAVEL[0] + 5.0, -TRAVEL[1] + 5.0, -5.0],
-            wco: [-TRAVEL[0] + 100.0, -TRAVEL[1] + 100.0, -50.0],
+            mpos: [0.0; 3],
+            wco: [0.0; 3],
             absolute: true,
             motion_mode: 0,
             feed: 0.0,
@@ -112,13 +117,38 @@ impl SimController {
             banner: true,
             v4: false,
             boot_until: None,
+            lo: [-TRAVEL[0], -TRAVEL[1], -TRAVEL[2]],
+            hi: [0.0; 3],
         };
+        s.place();
         s.welcome();
         s
     }
 
+    /// Położenie po włączeniu (5 mm od lewego przedniego dolnego narożnika pola, Z 5 mm
+    /// pod górą) i zero przedmiotu 100 mm od lewego przedniego narożnika, Z 50 mm pod górą.
+    fn place(&mut self) {
+        let (lo, hi) = (self.lo, self.hi);
+        self.mpos = [lo[0] + 5.0, lo[1] + 5.0, hi[2] - 5.0];
+        self.wco = [lo[0] + 100.0, lo[1] + 100.0, hi[2] - 50.0];
+    }
+
+    /// Pole robocze `travel` [mm] z bazowaniem w narożniku `home` (fl, fr, bl, br;
+    /// l = lewy, r = prawy, f = przód, b = tył); Z zawsze bazuje u góry.
+    fn set_travel(&mut self, travel: [f64; 3], home: &str) {
+        let left = home.contains('l');
+        let front = home.contains('f');
+        let t = travel.map(|v| v.max(1.0));
+        let span = |from_min: bool, t: f64| if from_min { (0.0, t) } else { (-t, 0.0) };
+        let ((x0, x1), (y0, y1)) = (span(left, t[0]), span(front, t[1]));
+        self.lo = [x0, y0, -t[2]];
+        self.hi = [x1, y1, 0.0];
+        self.place();
+    }
+
     /// Adres `sim:grbl` / `sim:fluidnc`, opcjonalnie `?speed=50&unlocked=1`
-    /// (`unlocked` — start bez alarmu, jak maszyna bez bazowania).
+    /// (`unlocked` — start bez alarmu, jak maszyna bez bazowania) i
+    /// `travel=600,400,80&home=fl` (pole robocze i narożnik bazowania maszyny).
     pub fn from_address(addr: &str) -> Option<Self> {
         let rest = addr.strip_prefix("sim:")?;
         let (kind, query) = rest.split_once('?').unwrap_or((rest, ""));
@@ -142,6 +172,12 @@ impl SimController {
         }
         if opt("v4") == Some("1") {
             s.v4 = true;
+        }
+        if let Some(t) = opt("travel") {
+            let v: Vec<f64> = t.split(',').filter_map(|x| x.trim().parse().ok()).collect();
+            if v.len() == 3 {
+                s.set_travel([v[0], v[1], v[2]], opt("home").unwrap_or("br"));
+            }
         }
         s.out.clear();
         match opt("boot").and_then(|v| v.parse::<u64>().ok()) {
@@ -316,8 +352,8 @@ impl SimController {
         self.planner.back().map(|m| m.target).or(self.current.as_ref().map(|m| m.target)).unwrap_or(self.mpos)
     }
 
-    fn in_travel(p: [f64; 3]) -> bool {
-        (0..3).all(|i| p[i] <= 1e-6 && p[i] >= -TRAVEL[i] - 1e-6)
+    fn in_travel(&self, p: [f64; 3]) -> bool {
+        (0..3).all(|i| p[i] <= self.hi[i] + 1e-6 && p[i] >= self.lo[i] - 1e-6)
     }
 
     /// Słowa G-code: (litera, wartość).
@@ -434,7 +470,7 @@ impl SimController {
         if self.check {
             return Ok(());
         }
-        if self.homed && !Self::in_travel(target) {
+        if self.homed && !self.in_travel(target) {
             self.alarm = true;
             self.say("ALARM:2");
             self.planner.clear();
@@ -513,8 +549,11 @@ impl SimController {
                 Ok(())
             }
             "$" => {
-                for s in ["$0=10", "$1=25", "$10=1", "$22=1", "$23=3", "$110=5000.000", "$111=5000.000", "$112=1000.000", "$130=600.000", "$131=400.000", "$132=80.000"] {
+                for s in ["$0=10", "$1=25", "$10=1", "$22=1", "$23=3", "$110=5000.000", "$111=5000.000", "$112=1000.000"] {
                     self.say(s);
+                }
+                for i in 0..3 {
+                    self.say(&format!("$13{i}={:.3}", self.hi[i] - self.lo[i]));
                 }
                 Ok(())
             }
@@ -567,7 +606,7 @@ impl SimController {
         for (i, v) in axes {
             target[i] = if incremental { target[i] + v } else if machine { v } else { v + self.wco[i] };
         }
-        if self.homed && !Self::in_travel(target) {
+        if self.homed && !self.in_travel(target) {
             return Err(15);
         }
         let start = self.planned_end();
@@ -691,5 +730,25 @@ impl Link for SimController {
             }
             std::thread::sleep((deadline - now).min(Duration::from_millis(2)));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn travel_and_home_corner_come_from_the_address() {
+        // domyślnie jak GRBL: baza z prawej z tyłu, pole na minusie
+        let s = SimController::from_address("sim:grbl").unwrap();
+        assert!(s.in_travel([-590.0, -390.0, -70.0]) && !s.in_travel([10.0, 10.0, -5.0]));
+        // FluidNC bazujący w lewym przednim rogu: X, Y od 0 w górę, Z od 0 w dół
+        let s = SimController::from_address("sim:fluidnc?unlocked=1&travel=495,300,90&home=fl").unwrap();
+        assert_eq!((s.lo, s.hi), ([0.0, 0.0, -90.0], [495.0, 300.0, 0.0]));
+        assert!(s.in_travel([20.0, 20.0, -5.0]) && !s.in_travel([-1.0, 20.0, -5.0]) && !s.in_travel([20.0, 20.0, 5.0]));
+        assert!(s.in_travel(s.mpos), "start w polu: {:?}", s.mpos);
+        // prawy przedni: X na minusie, Y na plusie
+        let s = SimController::from_address("sim:grbl?travel=300,180,45&home=fr").unwrap();
+        assert_eq!((s.lo, s.hi), ([-300.0, 0.0, -45.0], [0.0, 180.0, 0.0]));
     }
 }
