@@ -16,7 +16,6 @@ weszło do programu, jest w [CHANGELOG.md](CHANGELOG.md) i w historii gita.
   - [ ] obróbka 3D na prawdziwej maszynie (próby na piance — czekamy na
         materiał),
   - [ ] LinuxCNC (inny wariant G-code: nagłówek %, G64, M6 z G43),
-  - [ ] klasyczny GRBL (ten sam G-code co FluidNC — wystarczy jedna próba),
   - [ ] potem złagodzić ostrzeżenie w README i w opisach wydań.
 
 ## 2. STL i obróbka 3D
