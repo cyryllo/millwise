@@ -476,7 +476,8 @@ are large, so it also works on a touch screen.
 - **Macros**: your own G-code on big buttons, on the **Macros** card next to
   G-code and Console. Add and edit them in **Machines → Macros…**; each
   machine has its own. Inactive examples (park, Z up, dust extractor) are
-  there to turn on and adjust.
+  there to turn on and adjust. Each macro can have a button icon: one of 15
+  ready ones or your own PNG / SVG image.
 - **Working while it runs**: a separate process drives the machine, so you
   can prepare the next project. A strip above the other tabs shows the
   progress with Hold and Stop; **Set as next** keeps the open project ready

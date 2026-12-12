@@ -2,7 +2,7 @@
 
 **Po polsku:** [README_pl.md](README_pl.md) · **Changes:** [CHANGELOG.md](CHANGELOG.md) · **For developers:** [DEVELOPMENT.md](DEVELOPMENT.md)
 
-> **In active development.** Millwise (version 0.9.4) keeps growing and
+> **In active development.** Millwise (version 0.9.5) keeps growing and
 > changes often. Most of it has been checked on a real router with a FluidNC
 > controller: the parts come out to size, and connecting, jogging, homing,
 > probe Z and running programs work. Still to be tried on a machine: 3D
@@ -20,7 +20,7 @@ Polish and English.
 
 ![Millwise main window](docs/screenshot.png)
 
-## What it does (0.9.4)
+## What it does (0.9.5)
 
 - **DXF import:** lines, arcs, circles, polylines with arcs, splines,
   ellipses and blocks; loose pieces are joined into contours, inches are
@@ -92,7 +92,7 @@ Polish and English.
   spindle, coolant and overrides. It runs the program from the project or a
   file: a start checklist, hold, stop, a pause for a manual tool change,
   start from an operation or a line, trace the outline, check in the
-  controller, macros (your own G-code on big buttons). A top or 3D view of
+  controller, macros (your own G-code on big buttons with an icon). A top or 3D view of
   the work area with the program and the tool. Large buttons for touch
   screens. A separate process drives the machine, so you can prepare the
   next project while it works, and the machine finishes the program even
@@ -136,8 +136,8 @@ The [Releases](https://github.com/cyryllo/millwise/releases) page has an
 (`sudo apt install ./millwise_…_amd64.deb`).
 
 ```sh
-chmod +x Millwise-0.9.4-x86_64.AppImage
-./Millwise-0.9.4-x86_64.AppImage
+chmod +x Millwise-0.9.5-x86_64.AppImage
+./Millwise-0.9.5-x86_64.AppImage
 ```
 
 Millwise chooses OpenGL by itself on NVIDIA cards and when the default

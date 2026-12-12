@@ -479,7 +479,8 @@ Ustawienia programu… → Moduły → Sterowanie maszyną** i pojawi się zakł
 - **Makra**: własny G-code na dużych przyciskach, na karcie **Makra** obok
   G-code i Konsoli. Dodasz je i zmienisz w **Maszyny → Makra…**; każda
   maszyna ma własne. Nieaktywne przykłady (parkowanie, Z do góry,
-  odkurzacz) czekają na włączenie i dopasowanie.
+  odkurzacz) czekają na włączenie i dopasowanie. Każde makro może mieć
+  ikonę przycisku: jedną z 15 gotowych albo własny obrazek PNG / SVG.
 - **Praca w tle**: maszyną steruje osobny proces, więc możesz przygotować
   następny projekt. Pasek nad innymi zakładkami pokazuje postęp z
   Wstrzymaj i Stop; **Ustaw jako następny** zachowuje otwarty projekt na

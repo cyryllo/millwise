@@ -2,7 +2,7 @@
 
 **English:** [README.md](README.md) · **Zmiany:** [CHANGELOG.md](CHANGELOG.md) · **Dla programistów:** [DEVELOPMENT.md](DEVELOPMENT.md)
 
-> **W ciągłym rozwoju.** Millwise (wersja 0.9.4) stale się rozwija i często
+> **W ciągłym rozwoju.** Millwise (wersja 0.9.5) stale się rozwija i często
 > się zmienia. Większość możliwości jest sprawdzona na prawdziwej frezarce ze
 > sterownikiem FluidNC: detale wychodzą w wymiarze, a łączenie, ruch ręczny,
 > bazowanie, sonda Z i wykonywanie programów działają. Na maszynie zostały
@@ -20,7 +20,7 @@ polsku i po angielsku.
 
 ![Główne okno Millwise](docs/screenshot.png)
 
-## Co potrafi (0.9.4)
+## Co potrafi (0.9.5)
 
 - **Import DXF:** linie, łuki, okręgi, polilinie z łukami, splajny, elipsy i
   bloki; luźne elementy są łączone w kontury, cale przeliczane na milimetry.
@@ -90,7 +90,7 @@ polsku i po angielsku.
   płytką, wrzeciono, chłodzenie i korekty. Wykonuje program z projektu albo z
   pliku: lista kontrolna przed startem, wstrzymanie, stop, pauza na ręczną
   zmianę narzędzia, start od operacji albo linii, objazd obrysu, sprawdzenie
-  w sterowniku, makra (własny G-code na dużych przyciskach). Widok pola
+  w sterowniku, makra (własny G-code na dużych przyciskach z ikoną). Widok pola
   roboczego z góry albo 3D z programem i narzędziem. Duże przyciski pod
   ekran dotykowy. Maszyną steruje osobny proces, więc w trakcie pracy
   przygotujesz następny projekt, a maszyna dokończy program nawet po
@@ -134,8 +134,8 @@ Na stronie [Releases](https://github.com/cyryllo/millwise/releases) jest
 (`sudo apt install ./millwise_…_amd64.deb`).
 
 ```sh
-chmod +x Millwise-0.9.4-x86_64.AppImage
-./Millwise-0.9.4-x86_64.AppImage
+chmod +x Millwise-0.9.5-x86_64.AppImage
+./Millwise-0.9.5-x86_64.AppImage
 ```
 
 Na kartach NVIDIA i wtedy, gdy domyślna grafika nie otwiera okna, Millwise sam

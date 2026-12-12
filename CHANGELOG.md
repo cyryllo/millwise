@@ -6,6 +6,33 @@ Version numbers:
 - the **second number** goes up with every release that adds features;
 - the **third number** goes up for releases that only fix bugs.
 
+## 0.9.5 (2026-12-12)
+
+### Added
+
+- **Icons for macros:** in **Machines → Macros…** each macro gets a button
+  icon — one of 15 ready ones (lightning as the default, parking, Z up,
+  homing, to X0 Y0, dust extractor, spindle, motors, probe, light, coolant,
+  tool change, warm-up, settings, on/off) or your own PNG or SVG image,
+  which Millwise keeps a copy of. The icon shows on the macro button in the
+  Control tab and in the macro list, with a preview of the button. The
+  example macros come with matching icons.
+
+### Fixed
+
+- **Copy and paste** (Ctrl+C, Ctrl+X, Ctrl+V) work in every text field —
+  they did nothing, e.g. in the macro editor — and the Copy buttons copy
+  again. Links (e.g. the licence text in About) open in the browser.
+- **FluidNC 4:** after a Stop the Control tab keeps showing „FluidNC 4.1”
+  and homing single axes stays available. FluidNC 4 greets with a bare
+  „GrblHAL” after a reset, which wiped the firmware name.
+
+### Changed
+
+- README and website: Millwise is described as in active development
+  rather than a test version — most of it has been checked on a real
+  FluidNC machine.
+
 ## 0.9.4 (2026-12-12)
 
 The machine control after the first test on a real FluidNC machine: macros,

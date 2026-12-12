@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/cam-i18n", "crates/cam-geom", "crates/cam-io", "crates/cam-ops", "crates/cam-post", "crates/cam-sim", "crates/cam-cnc", "app"]
 
 [workspace.package]
-version = "0.9.4"
+version = "0.9.5"
 edition = "2024"
 license = "GPL-3.0-or-later"
 
