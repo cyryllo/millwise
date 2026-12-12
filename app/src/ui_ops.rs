@@ -189,7 +189,7 @@ pub fn ops_panel(
     let mut reorder: Option<(usize, usize)> = None;
     // wysokość listy: cała, jeśli jest miejsce; przewijanie dopiero, gdy się nie mieści
     // (z zaznaczoną operacją zostaje miejsce na jej ustawienia)
-    let bottom_reserve = if machining { 154.0 } else { 118.0 };
+    let bottom_reserve = if machining { 162.0 } else { 118.0 };
     let below_list = bottom_reserve + 64.0;
     let editor_min = if doc.selected_op.is_some() { 320.0 } else { 0.0 };
     let list_max = (ui.available_height() - below_list - editor_min).max(190.0);
@@ -328,7 +328,7 @@ pub fn ops_panel(
 }
 
 /// Przyciski G-code (podgląd i eksport, po pół szerokości) z nazwą postprocesora pod nimi;
-/// z modułem sterowania (`machining`) obok eksportu „Obrabiaj”, a podgląd w rzędzie nad nimi.
+/// z modułem sterowania (`machining`) nad nimi szeroki „Obrabiaj”.
 /// Do wywołania w układzie od dołu (`bottom_up`); w panelu operacji i w symulacji.
 pub fn gcode_buttons(ui: &mut egui::Ui, machine_label: &str, machining: bool) -> Option<OpsAction> {
     let mut action = None;
@@ -346,34 +346,28 @@ pub fn gcode_buttons(ui: &mut egui::Ui, machine_label: &str, machining: bool) ->
     let export = egui::Button::new(RichText::new(tr!("Eksportuj G-code…")).color(Color32::WHITE))
         .fill(Color32::from_rgb(31, 51, 80))
         .stroke(egui::Stroke::new(1.0, Color32::from_rgb(61, 127, 224)));
-    // układ od dołu: najpierw dolny rząd
+    // układ od dołu: najpierw dolny rząd — podgląd i eksport obok siebie,
+    // nad nimi (z modułem sterowania) szeroki, nieco wyższy „Obrabiaj”
     ui.allocate_ui_with_layout(row, egui::Layout::left_to_right(egui::Align::Center), |ui| {
-        if machining {
-            if ui.add_sized(half, export).clicked() {
-                action = Some(OpsAction::ExportGcode);
-            }
-            let green = Color32::from_rgb(70, 190, 110);
-            let machine = egui::Button::new(RichText::new(tr!("Obrabiaj")).color(Color32::WHITE).strong())
-                .fill(green.gamma_multiply(0.3))
-                .stroke(egui::Stroke::new(1.0, green));
-            if ui
-                .add_sized(half, machine)
-                .on_hover_text(tr!("Zakładka Sterowanie z programem z tego projektu"))
-                .clicked()
-            {
-                action = Some(OpsAction::Machine);
-            }
-        } else {
-            if ui.add_sized(half, preview()).clicked() {
-                action = Some(OpsAction::PreviewGcode);
-            }
-            if ui.add_sized(half, export).clicked() {
-                action = Some(OpsAction::ExportGcode);
-            }
+        if ui.add_sized(half, preview()).clicked() {
+            action = Some(OpsAction::PreviewGcode);
+        }
+        if ui.add_sized(half, export).clicked() {
+            action = Some(OpsAction::ExportGcode);
         }
     });
-    if machining && ui.add_sized(row, preview()).clicked() {
-        action = Some(OpsAction::PreviewGcode);
+    if machining {
+        let green = Color32::from_rgb(70, 190, 110);
+        let machine = egui::Button::new(RichText::new(tr!("Obrabiaj")).size(15.0).color(Color32::WHITE).strong())
+            .fill(green.gamma_multiply(0.3))
+            .stroke(egui::Stroke::new(1.0, green));
+        if ui
+            .add_sized(egui::vec2(row.x, 40.0), machine)
+            .on_hover_text(tr!("Zakładka Sterowanie z programem z tego projektu"))
+            .clicked()
+        {
+            action = Some(OpsAction::Machine);
+        }
     }
     action
 }

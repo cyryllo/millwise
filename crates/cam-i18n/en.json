@@ -1178,5 +1178,7 @@
  "pole robocze {} × {} mm": "work area {} × {} mm",
  "Jazda do pozycji zmiany narzędzia": "Move to the tool change position",
  "Cały obszar": "Whole area",
- "kółko / dwa palce = przybliż · przeciągnij = przesuń · dwuklik = cały obszar": "wheel / two fingers = zoom · drag = pan · double-click = whole area"
+ "kółko / dwa palce = przybliż · przeciągnij = przesuń · dwuklik = cały obszar": "wheel / two fingers = zoom · drag = pan · double-click = whole area",
+ "Widok 3D · układ przedmiotu (zero X0 Y0 Z0) · siatka {} mm na stole": "3D view · work coordinates (zero X0 Y0 Z0) · {} mm grid on the table",
+ "kółko / dwa palce = przybliż · przeciągnij = obróć · prawy przycisk = przesuń · dwuklik = cały obszar": "wheel / two fingers = zoom · drag = rotate · right button = pan · double-click = whole area"
 }

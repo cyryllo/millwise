@@ -277,29 +277,37 @@ impl ControlTab {
                         });
                 }
             }
-            match &parsed {
-                Some((s, p)) => {
-                    let ops = if p.ops.is_empty() { String::new() } else { tr!(" · {} operacji", p.ops.len()) };
-                    ui.label(RichText::new(format!("{} · {}{ops} · {}", s.name, tr!("{} linii", s.lines.len()), tr!("ok. {}", mmss(p.est_s)))).small().color(ui_kit::LABEL));
-                }
-                None => {
-                    let why = if self.source == 1 {
-                        tr!("wybierz plik G-code").to_string()
-                    } else if self.project_busy {
-                        tr!("ścieżki 3D jeszcze się liczą…").to_string()
-                    } else {
-                        self.project_error.clone().unwrap_or_else(|| tr!("brak operacji w projekcie").into())
-                    };
-                    ui.label(RichText::new(why).small().color(AMBER));
-                }
-            }
+            // po prawej: czy mieści się w polu roboczym; opis programu w pozostałym miejscu (skracany)
+            let fits = parsed.as_ref().map(|(_, p)| self.fits(p, m));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if let Some((_, p)) = &parsed {
-                    match self.fits(p, m) {
-                        Ok(()) => ui.label(RichText::new(tr!("mieści się w polu roboczym")).small().color(GREEN)),
-                        Err(t) => ui.label(RichText::new(t).small().color(RED)),
-                    };
+                match &fits {
+                    Some(Ok(())) => {
+                        ui.label(RichText::new(tr!("mieści się w polu roboczym")).small().color(GREEN));
+                    }
+                    Some(Err(t)) => {
+                        ui.label(RichText::new(t).small().color(RED));
+                    }
+                    None => {}
                 }
+                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                    let (text, color) = match &parsed {
+                        Some((s, p)) => {
+                            let ops = if p.ops.is_empty() { String::new() } else { tr!(" · {} operacji", p.ops.len()) };
+                            (format!("{} · {}{ops} · {}", s.name, tr!("{} linii", s.lines.len()), tr!("ok. {}", mmss(p.est_s))), ui_kit::LABEL)
+                        }
+                        None => {
+                            let why = if self.source == 1 {
+                                tr!("wybierz plik G-code").to_string()
+                            } else if self.project_busy {
+                                tr!("ścieżki 3D jeszcze się liczą…").to_string()
+                            } else {
+                                self.project_error.clone().unwrap_or_else(|| tr!("brak operacji w projekcie").into())
+                            };
+                            (why, AMBER)
+                        }
+                    };
+                    ui.add(egui::Label::new(RichText::new(&text).small().color(color)).truncate()).on_hover_text(&text);
+                });
             });
         });
         if pick_file {
@@ -475,7 +483,7 @@ impl ControlTab {
     }
 
     /// Ścieżka programu na widoku: wykonana część na zielono.
-    pub(super) fn paint_program(&self, painter: &egui::Painter, p: &Parsed, done: usize, to: &dyn Fn(f64, f64) -> egui::Pos2) {
+    pub(super) fn paint_program(&self, painter: &egui::Painter, p: &Parsed, done: usize, to: &dyn Fn(f64, f64, f64) -> egui::Pos2) {
         let n = p.segs.len();
         let step = (n / 150_000).max(1);
         let done_c = Stroke::new(2.0, GREEN);
@@ -484,7 +492,7 @@ impl ControlTab {
         let mut shapes = Vec::with_capacity(n / step);
         for s in p.segs.iter().step_by(step) {
             let stroke = if s.line < done { if s.rapid { Stroke::new(1.0, GREEN.gamma_multiply(0.4)) } else { done_c } } else if s.rapid { rapid_c } else { todo_c };
-            shapes.push(egui::Shape::line_segment([to(s.a[0], s.a[1]), to(s.b[0], s.b[1])], stroke));
+            shapes.push(egui::Shape::line_segment([to(s.a[0], s.a[1], s.a[2]), to(s.b[0], s.b[1], s.b[2])], stroke));
         }
         painter.extend(shapes);
     }

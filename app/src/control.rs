@@ -149,7 +149,12 @@ pub struct ControlTab {
     strip_dismissed: bool,
     /// Widok z góry: przybliżenie (1 = cały obszar, najdalej) i środek [mm] (None = środek obszaru).
     view_zoom: f64,
-    view_center: Option<[f64; 2]>,
+    /// Przesunięcie widoku na ekranie [px] (0 = środek obszaru).
+    view_pan: egui::Vec2,
+    /// Widok 3D (izometryczny) zamiast z góry; obrót wokół Z i pochylenie [rad].
+    view_iso: bool,
+    view_yaw: f64,
+    view_pitch: f64,
     /// Prośba o uwagę dla okna (program czeka albo się skończył).
     attention: Option<egui::UserAttentionType>,
     /// Okno „Zamknąć Millwise? Maszyna pracuje”.
@@ -367,7 +372,10 @@ impl ControlTab {
             next: None,
             strip_dismissed: false,
             view_zoom: 1.0,
-            view_center: None,
+            view_pan: egui::Vec2::ZERO,
+            view_iso: false,
+            view_yaw: -0.6,
+            view_pitch: 0.75,
             attention: None,
             close_ask: false,
             diag: None,
@@ -500,6 +508,10 @@ impl ControlTab {
 
     /// Dla zrzutów ekranu (MILLWISE_OPEN=dialog=probe|home|unlock|goto|tcpos).
     pub fn dev_dialog(&mut self, name: &str) {
+        if name == "iso" {
+            self.view_iso = true; // widok 3D (zrzuty ekranu)
+            return;
+        }
         self.dialog = match name {
             "probe" => {
                 self.probe.plate = 20.0;
@@ -534,7 +546,8 @@ impl ControlTab {
     }
 
     /// Cała zakładka. Zwraca true, gdy zmieniono port lub prędkość maszyny (zapisać).
-    pub fn ui(&mut self, ui: &mut egui::Ui, m: &mut Machine, stock: Option<cam_geom::Aabb2>) -> bool {
+    /// `stock`: półfabrykat z góry i jego grubość [mm] (góra materiału = Z0).
+    pub fn ui(&mut self, ui: &mut egui::Ui, m: &mut Machine, stock: Option<(cam_geom::Aabb2, f64)>) -> bool {
         let ctx = ui.ctx().clone();
         self.refresh();
         let mut changed = false;
@@ -936,47 +949,77 @@ impl ControlTab {
         Some([ax0 - wco[0], ay0 - wco[1], ax1 - wco[0], ay1 - wco[1]])
     }
 
-    fn work_view(&mut self, ui: &mut egui::Ui, rect: egui::Rect, m: &Machine, stock: Option<cam_geom::Aabb2>, prog: Option<(usize, std::sync::Arc<cam_cnc::gcode::Parsed>)>) {
+    fn work_view(&mut self, ui: &mut egui::Ui, rect: egui::Rect, m: &Machine, stock: Option<(cam_geom::Aabb2, f64)>, prog: Option<(usize, std::sync::Arc<cam_cnc::gcode::Parsed>)>) {
         let painter = ui.painter_at(rect);
         painter.rect_filled(rect, 0.0, Color32::from_rgb(22, 24, 27));
         let tool = self.snap.status.wpos.filter(|_| self.snap.conn.is_connected());
         let area = self.machine_area(m);
-        // obszar do pokazania [mm]
+        let iso = self.view_iso;
+        // obszar do pokazania [mm]: XY jak dotąd, Z od stołu (spód materiału) do góry ruchów
         let (mut x0, mut y0, mut x1, mut y1) = (-20.0f64, -20.0f64, 120.0f64, 80.0f64);
+        let (mut z0, mut z1) = (0.0f64, 10.0f64);
         if let Some([ax0, ay0, ax1, ay1]) = area {
             x0 = x0.min(ax0 - 10.0);
             y0 = y0.min(ay0 - 10.0);
             x1 = x1.max(ax1 + 10.0);
             y1 = y1.max(ay1 + 10.0);
         }
-        if let Some(b) = stock {
+        if let Some((b, t)) = stock {
             x0 = x0.min(b.min.x - 15.0);
             y0 = y0.min(b.min.y - 15.0);
             x1 = x1.max(b.max.x + 15.0);
             y1 = y1.max(b.max.y + 15.0);
+            z0 = z0.min(-t);
         }
         if let Some((lo, hi)) = prog.as_ref().and_then(|(_, p)| p.bounds) {
             x0 = x0.min(lo[0] - 10.0);
             y0 = y0.min(lo[1] - 10.0);
             x1 = x1.max(hi[0] + 10.0);
             y1 = y1.max(hi[1] + 10.0);
+            z0 = z0.min(lo[2]);
+            z1 = z1.max(hi[2]);
         }
         if let Some(t) = tool {
             x0 = x0.min(t[0] - 20.0);
             y0 = y0.min(t[1] - 20.0);
             x1 = x1.max(t[0] + 20.0);
             y1 = y1.max(t[1] + 20.0);
+            z0 = z0.min(t[2]);
+            z1 = z1.max(t[2] + 30.0);
+        }
+        // stół: spód materiału (albo najniższy punkt programu)
+        let z_table = z0;
+        // rzut: obrót wokół Z (yaw), potem pochylenie (pitch: 90° = z góry)
+        let (yaw, pitch) = if iso { (self.view_yaw, self.view_pitch) } else { (0.0, std::f64::consts::FRAC_PI_2) };
+        let (sy, cy) = yaw.sin_cos();
+        let (sp, cp) = pitch.sin_cos();
+        let mid = [(x0 + x1) / 2.0, (y0 + y1) / 2.0, (z0 + z1) / 2.0];
+        let proj = move |x: f64, y: f64, z: f64| -> (f64, f64) {
+            let (x, y, z) = (x - mid[0], y - mid[1], z - mid[2]);
+            let xr = x * cy - y * sy;
+            let yr = x * sy + y * cy;
+            (xr, -(z * cp + yr * sp))
+        };
+        let (mut u0, mut u1, mut v0, mut v1) = (f64::MAX, f64::MIN, f64::MAX, f64::MIN);
+        for x in [x0, x1] {
+            for y in [y0, y1] {
+                for z in [z0, z1] {
+                    let (u, v) = proj(x, y, z);
+                    (u0, u1, v0, v1) = (u0.min(u), u1.max(u), v0.min(v), v1.max(v));
+                }
+            }
         }
         let inner = rect.shrink(30.0);
-        let k_fit = (inner.width() as f64 / (x1 - x0)).min(inner.height() as f64 / (y1 - y0));
-        // przybliżanie: kółko / dwa palce wokół wskaźnika, przeciąganie przesuwa,
-        // dwuklik = cały obszar; najdalej cały obszar (pole robocze), najbliżej 1 mm ≈ 60 px
+        let (du, dv) = ((u1 - u0).max(1.0), (v1 - v0).max(1.0));
+        let k_fit = (inner.width() as f64 / du).min(inner.height() as f64 / dv);
+        // przybliżanie: kółko / dwa palce wokół wskaźnika; przeciąganie: z góry przesuwa,
+        // w 3D obraca (prawym przyciskiem przesuwa); dwuklik = cały obszar.
+        // Najdalej cały obszar (pole robocze), najbliżej 1 mm ≈ 60 px.
         let max_zoom = (60.0 / k_fit).max(1.0);
         let resp = ui.interact(rect, egui::Id::unique("ctl_view"), egui::Sense::click_and_drag());
-        let mid = [(x0 + x1) / 2.0, (y0 + y1) / 2.0];
-        let mut c = self.view_center.unwrap_or(mid);
         let mut zoom = self.view_zoom.clamp(1.0, max_zoom);
-        let world = |p: egui::Pos2, c: [f64; 2], k: f64| [c[0] + (p.x - inner.center().x) as f64 / k, c[1] - (p.y - inner.center().y) as f64 / k];
+        let mut pan = self.view_pan;
+        let center = inner.center();
         if resp.hovered() {
             let (scroll, pinch, pointer) = ui.input(|i| (i.smooth_scroll_delta.y, i.zoom_delta(), i.pointer.hover_pos()));
             let f = pinch as f64 * (scroll as f64 * 0.002).exp();
@@ -984,31 +1027,40 @@ impl ControlTab {
                 let new_zoom = (zoom * f).clamp(1.0, max_zoom);
                 // punkt pod wskaźnikiem zostaje w miejscu
                 if let Some(p) = pointer {
-                    let before = world(p, c, k_fit * zoom);
-                    let after = world(p, c, k_fit * new_zoom);
-                    c = [c[0] + before[0] - after[0], c[1] + before[1] - after[1]];
+                    let r = (new_zoom / zoom) as f32;
+                    let s = p - center;
+                    pan = s - (s - pan) * r;
                 }
                 zoom = new_zoom;
             }
         }
         if resp.dragged() {
             let d = resp.drag_delta();
-            c = [c[0] - d.x as f64 / (k_fit * zoom), c[1] + d.y as f64 / (k_fit * zoom)];
+            if iso && !resp.dragged_by(egui::PointerButton::Secondary) {
+                self.view_yaw += d.x as f64 * 0.01;
+                self.view_pitch = (self.view_pitch + d.y as f64 * 0.01).clamp(0.1, std::f64::consts::FRAC_PI_2);
+            } else {
+                pan += d;
+            }
         }
         if resp.double_clicked() {
             zoom = 1.0;
+            pan = egui::Vec2::ZERO;
         }
-        // środek tylko tak daleko, żeby widok nie wyszedł poza obszar
+        // przesunięcie tylko tak daleko, żeby widok nie wyszedł poza obszar
         let k = k_fit * zoom;
-        let (hw, hh) = (inner.width() as f64 / 2.0 / k, inner.height() as f64 / 2.0 / k);
-        let clamp_c = |v: f64, lo: f64, hi: f64, half: f64| if hi - lo <= 2.0 * half { (lo + hi) / 2.0 } else { v.clamp(lo + half, hi - half) };
-        c = [clamp_c(c[0], x0, x1, hw), clamp_c(c[1], y0, y1, hh)];
+        let lim = egui::vec2((((k * du) as f32 - inner.width()) / 2.0).max(0.0), (((k * dv) as f32 - inner.height()) / 2.0).max(0.0));
+        pan = egui::vec2(pan.x.clamp(-lim.x, lim.x), pan.y.clamp(-lim.y, lim.y));
         self.view_zoom = zoom;
-        self.view_center = (zoom > 1.0 + 1e-9).then_some(c);
-        let (cx, cy) = (c[0], c[1]);
-        let to = |x: f64, y: f64| {
-            egui::pos2(inner.center().x + ((x - cx) * k) as f32, inner.center().y - ((y - cy) * k) as f32)
+        self.view_pan = pan;
+        let (uc, vc) = ((u0 + u1) / 2.0, (v0 + v1) / 2.0);
+        let to3 = |x: f64, y: f64, z: f64| {
+            let (u, v) = proj(x, y, z);
+            center + pan + egui::vec2(((u - uc) * k) as f32, ((v - vc) * k) as f32)
         };
+        // w widoku z góry siatka i zarysy leżą na Z 0 (bez znaczenia), w 3D — na stole
+        let zg = if iso { z_table } else { 0.0 };
+        let to = |x: f64, y: f64| to3(x, y, zg);
         // siatka: najdrobniejszy krok, przy którym linie są co najmniej 8 px od siebie
         let step = [1.0, 5.0, 10.0, 50.0, 100.0].into_iter().find(|s| k * s >= 8.0).unwrap_or(500.0);
         let grid = Stroke::new(1.0, Color32::from_rgb(32, 36, 41));
@@ -1037,66 +1089,131 @@ impl ControlTab {
                 c,
             );
         }
-        if let Some(b) = stock {
-            let r = egui::Rect::from_two_pos(to(b.min.x, b.min.y), to(b.max.x, b.max.y));
-            painter.rect(r, 2.0, Color32::from_rgb(43, 47, 53), Stroke::new(1.0, Color32::from_rgb(69, 75, 84)), egui::StrokeKind::Inside);
+        if let Some((b, t)) = stock {
+            let fill = Color32::from_rgb(43, 47, 53);
+            let edge = Stroke::new(1.0, Color32::from_rgb(69, 75, 84));
+            if iso {
+                // bryła półfabrykatu: ściany (dalsze najpierw), potem krawędzie
+                let (bx0, by0, bx1, by1, zt, zb) = (b.min.x, b.min.y, b.max.x, b.max.y, 0.0, -t);
+                let faces = [
+                    [(bx0, by0, zb), (bx1, by0, zb), (bx1, by0, zt), (bx0, by0, zt)],
+                    [(bx1, by0, zb), (bx1, by1, zb), (bx1, by1, zt), (bx1, by0, zt)],
+                    [(bx1, by1, zb), (bx0, by1, zb), (bx0, by1, zt), (bx1, by1, zt)],
+                    [(bx0, by1, zb), (bx0, by0, zb), (bx0, by0, zt), (bx0, by1, zt)],
+                ];
+                // ściana widoczna, gdy jej wierzchołki idą zgodnie z ruchem wskazówek zegara na ekranie
+                for f in faces {
+                    let pts: Vec<egui::Pos2> = f.iter().map(|&(x, y, z)| to3(x, y, z)).collect();
+                    let area2: f32 = (0..4).map(|i| { let (a, b) = (pts[i], pts[(i + 1) % 4]); a.x * b.y - b.x * a.y }).sum();
+                    if area2 < 0.0 {
+                        painter.add(egui::Shape::convex_polygon(pts, Color32::from_rgb(34, 37, 42), edge));
+                    }
+                }
+                let top: Vec<egui::Pos2> = [(bx0, by0), (bx1, by0), (bx1, by1), (bx0, by1)].iter().map(|&(x, y)| to3(x, y, zt)).collect();
+                painter.add(egui::Shape::convex_polygon(top, fill, edge));
+            } else {
+                let r = egui::Rect::from_two_pos(to(b.min.x, b.min.y), to(b.max.x, b.max.y));
+                painter.rect(r, 2.0, fill, edge, egui::StrokeKind::Inside);
+            }
         }
         if let Some((done, p)) = &prog {
-            self.paint_program(&painter, p, *done, &to);
+            if iso {
+                self.paint_program(&painter, p, *done, &to3);
+            } else {
+                self.paint_program(&painter, p, *done, &|x, y, _| to(x, y));
+            }
         }
-        let o = to(0.0, 0.0);
-        painter.line_segment([o, to(20.0, 0.0)], Stroke::new(2.0, Color32::from_rgb(224, 80, 80)));
-        painter.line_segment([o, to(0.0, 20.0)], Stroke::new(2.0, GREEN));
+        let o = if iso { to3(0.0, 0.0, 0.0) } else { to(0.0, 0.0) };
+        let axis = |x: f64, y: f64, z: f64| if iso { to3(x, y, z) } else { to(x, y) };
+        painter.line_segment([o, axis(20.0, 0.0, 0.0)], Stroke::new(2.0, Color32::from_rgb(224, 80, 80)));
+        painter.line_segment([o, axis(0.0, 20.0, 0.0)], Stroke::new(2.0, GREEN));
+        if iso {
+            painter.line_segment([o, to3(0.0, 0.0, 20.0)], Stroke::new(2.0, Color32::from_rgb(90, 140, 240)));
+        }
         painter.circle_filled(o, 5.0, Color32::WHITE);
-        painter.text(o + egui::vec2(-6.0, 8.0), egui::Align2::RIGHT_TOP, "X0 Y0", egui::FontId::proportional(12.0), ui_kit::LABEL);
+        painter.text(o + egui::vec2(-6.0, 8.0), egui::Align2::RIGHT_TOP, if iso { "X0 Y0 Z0" } else { "X0 Y0" }, egui::FontId::proportional(12.0), ui_kit::LABEL);
         if let Some(t) = tool {
-            let p = to(t[0], t[1]);
             let c = Color32::from_rgb(255, 90, 90);
-            painter.circle(p, 10.0, c.gamma_multiply(0.2), Stroke::new(2.0, c));
-            painter.line_segment([p - egui::vec2(16.0, 0.0), p + egui::vec2(16.0, 0.0)], Stroke::new(1.5, c));
-            painter.line_segment([p - egui::vec2(0.0, 16.0), p + egui::vec2(0.0, 16.0)], Stroke::new(1.5, c));
+            if iso {
+                // narzędzie: trzonek od czubka w górę i cień na stole
+                let tip = to3(t[0], t[1], t[2]);
+                let shadow = to3(t[0], t[1], z_table);
+                painter.line_segment([shadow, tip], Stroke::new(1.0, c.gamma_multiply(0.4)));
+                painter.circle_stroke(shadow, 6.0, Stroke::new(1.0, c.gamma_multiply(0.4)));
+                painter.line_segment([tip, to3(t[0], t[1], t[2] + 25.0)], Stroke::new(5.0, Color32::from_rgb(190, 195, 205)));
+                painter.circle(tip, 5.0, c, Stroke::new(1.5, Color32::WHITE));
+            } else {
+                let p = to(t[0], t[1]);
+                painter.circle(p, 10.0, c.gamma_multiply(0.2), Stroke::new(2.0, c));
+                painter.line_segment([p - egui::vec2(16.0, 0.0), p + egui::vec2(16.0, 0.0)], Stroke::new(1.5, c));
+                painter.line_segment([p - egui::vec2(0.0, 16.0), p + egui::vec2(0.0, 16.0)], Stroke::new(1.5, c));
+            }
         }
-        painter.text(
-            rect.left_top() + egui::vec2(12.0, 10.0),
-            egui::Align2::LEFT_TOP,
-            tr!("Widok z góry · układ przedmiotu (zero X0 Y0) · siatka {} mm", format!("{step:.0}")),
-            egui::FontId::proportional(12.0),
-            ui_kit::LABEL,
-        );
+        let title = if iso {
+            tr!("Widok 3D · układ przedmiotu (zero X0 Y0 Z0) · siatka {} mm na stole", format!("{step:.0}"))
+        } else {
+            tr!("Widok z góry · układ przedmiotu (zero X0 Y0) · siatka {} mm", format!("{step:.0}"))
+        };
+        painter.text(rect.left_top() + egui::vec2(12.0, 10.0), egui::Align2::LEFT_TOP, title, egui::FontId::proportional(12.0), ui_kit::LABEL);
         painter.text(
             rect.left_bottom() + egui::vec2(12.0, -10.0),
             egui::Align2::LEFT_BOTTOM,
-            tr!("kółko / dwa palce = przybliż · przeciągnij = przesuń · dwuklik = cały obszar"),
+            if iso {
+                tr!("kółko / dwa palce = przybliż · przeciągnij = obróć · prawy przycisk = przesuń · dwuklik = cały obszar")
+            } else {
+                tr!("kółko / dwa palce = przybliż · przeciągnij = przesuń · dwuklik = cały obszar")
+            },
             egui::FontId::proportional(11.0),
             ui_kit::LABEL,
         );
-        // przyciski pod palec w prawym dolnym rogu: −, +, cały obszar
+        // przyciski pod palec: w prawym górnym rogu rodzaj widoku, w dolnym −, +, cały obszar
         let size = egui::vec2(44.0, 44.0);
+        // `selected`: None = zwykły przycisk, Some = przełącznik rodzaju widoku
+        let put = |ui: &mut egui::Ui, r: egui::Rect, text: &str, enabled: bool, selected: Option<bool>| {
+            let t = RichText::new(text).size(if text.chars().count() > 1 { 14.0 } else { 20.0 });
+            let b = match selected {
+                Some(on) => egui::Button::selectable(on, t),
+                None => egui::Button::new(t),
+            }
+            .corner_radius(6.0);
+            ui.put(r, |ui: &mut egui::Ui| ui.add_enabled(enabled, b)).clicked()
+        };
+        let top_y = rect.top() + 8.0;
+        let r3d = egui::Rect::from_min_size(egui::pos2(rect.right() - 10.0 - 70.0, top_y), egui::vec2(70.0, size.y));
+        let rtop = egui::Rect::from_min_size(egui::pos2(r3d.left() - 4.0 - 90.0, top_y), egui::vec2(90.0, size.y));
+        let mut reset_view = false;
+        if put(ui, rtop, tr!("Z góry"), true, Some(!iso)) && iso {
+            self.view_iso = false;
+            reset_view = true;
+        }
+        if put(ui, r3d, "3D", true, Some(iso)) && !iso {
+            self.view_iso = true;
+            reset_view = true;
+        }
         let mut x = rect.right() - 10.0;
         let y = rect.bottom() - 10.0 - size.y;
-        let mut put = |ui: &mut egui::Ui, w: f32, text: &str, enabled: bool| {
+        let mut next = |w: f32| {
             x -= w;
             let r = egui::Rect::from_min_size(egui::pos2(x, y), egui::vec2(w, size.y));
             x -= 6.0;
-            let b = egui::Button::new(RichText::new(text).size(if text.chars().count() > 1 { 14.0 } else { 20.0 })).corner_radius(6.0);
-            ui.put(r, |ui: &mut egui::Ui| ui.add_enabled(enabled, b)).clicked()
+            r
         };
-        let fit = put(ui, 110.0, tr!("Cały obszar"), zoom > 1.0 + 1e-9);
-        let zoom_in = put(ui, size.x, "+", zoom < max_zoom);
-        let zoom_out = put(ui, size.x, "−", zoom > 1.0 + 1e-9);
-        if fit {
+        let (rf, ri, ro) = (next(110.0), next(size.x), next(size.x));
+        let zoomed = zoom > 1.0 + 1e-9 || pan != egui::Vec2::ZERO;
+        let fit = put(ui, rf, tr!("Cały obszar"), zoomed, None);
+        let zoom_in = put(ui, ri, "+", zoom < max_zoom, None);
+        let zoom_out = put(ui, ro, "−", zoom > 1.0 + 1e-9, None);
+        if fit || reset_view {
             self.view_zoom = 1.0;
-            self.view_center = None;
+            self.view_pan = egui::Vec2::ZERO;
         }
-        if zoom_in {
-            self.view_zoom = (zoom * 1.5).min(max_zoom);
-            self.view_center = Some(c);
+        if zoom_in || zoom_out {
+            let nz = if zoom_in { (zoom * 1.5).min(max_zoom) } else { (zoom / 1.5).max(1.0) };
+            // przybliżenie wokół środka widoku
+            self.view_pan = pan * (nz / zoom) as f32;
+            self.view_zoom = nz;
         }
-        if zoom_out {
-            self.view_zoom = (zoom / 1.5).max(1.0);
-            self.view_center = Some(c);
-        }
-        if fit || zoom_in || zoom_out {
+        if fit || zoom_in || zoom_out || reset_view {
             ui.ctx().request_repaint();
         }
     }

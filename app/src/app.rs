@@ -3041,7 +3041,7 @@ impl eframe::App for CamApp {
                 let files = self.doc.gcode(&self.tools, &self.machine());
                 self.control.set_project(self.doc.paths_revision, self.file_stem(), files);
             }
-            let stock = self.doc.stock_box();
+            let stock = self.doc.stock_box().map(|b| (b, self.doc.stock.thickness));
             let id = self.machine().id;
             let mut save = false;
             match self.machines.machines.iter_mut().find(|m| m.id == id) {
