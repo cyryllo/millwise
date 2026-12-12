@@ -1210,5 +1210,8 @@
  "Makra maszyny": "Machine macros",
  "aktywne": "active",
  "Przycisk w zakładce Sterowanie": "Button in the Control tab",
- "Zamknij": "Close"
+ "Zamknij": "Close",
+ "{} operacji": "{} operations",
+ "mieści się w polu": "fits the work area",
+ "za duży na pole": "too big for the area"
 }

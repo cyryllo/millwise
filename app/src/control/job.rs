@@ -274,47 +274,66 @@ impl ControlTab {
                     pick_file = true;
                 }
                 if self.source == 0 && self.project_files.len() > 1 {
-                    let names: Vec<String> = self.project_files.iter().map(|(s, _)| s.clone()).collect();
+                    // strony płyty jako duże kafelki: nazwa, operacje i czas
+                    let info = self.side_info(m);
+                    ui.add_space(2.0);
                     ui.horizontal(|ui| {
-                        ui.label(RichText::new(tr!("Plik")).color(ui_kit::LABEL));
-                        ui.spacing_mut().interact_size.y = TOUCH;
-                        egui::ComboBox::from_id_salt("ctl_project_file")
-                            .width(ui.available_width())
-                            .selected_text(RichText::new(&names[self.project_pick]).size(15.0))
-                            .show_ui(ui, |ui| {
-                                for (i, n) in names.iter().enumerate() {
-                                    if ui.add(egui::Button::selectable(i == self.project_pick, RichText::new(n).size(15.0)).min_size(egui::vec2(220.0, 40.0))).clicked() {
-                                        self.project_pick = i;
-                                    }
-                                }
-                            });
+                        ui.spacing_mut().item_spacing.x = 6.0;
+                        let n = self.project_files.len() as f32;
+                        let w = ((ui.available_width() - 6.0 * (n - 1.0)) / n).floor();
+                        for i in 0..self.project_files.len() {
+                            let label = side_label(&self.project_files[i].0);
+                            let (ops, est) = info.get(i).copied().unwrap_or((0, 0.0));
+                            let sub = format!("{} · {}", tr!("{} operacji", ops), tr!("ok. {}", mmss(est)));
+                            if side_tile(ui, &label, &sub, i == self.project_pick, w).clicked() {
+                                self.project_pick = i;
+                            }
+                        }
                     });
                 }
             }
-            // opis programu i czy mieści się w polu roboczym
-            let (text, color) = match &parsed {
-                Some((s, p)) => {
-                    let ops = if p.ops.is_empty() { String::new() } else { tr!(" · {} operacji", p.ops.len()) };
-                    (format!("{} · {}{ops} · {}", s.name, tr!("{} linii", s.lines.len()), tr!("ok. {}", mmss(p.est_s))), ui_kit::LABEL)
-                }
-                None => {
-                    let why = if self.source == 1 {
-                        tr!("wybierz plik G-code").to_string()
-                    } else if self.project_busy {
-                        tr!("ścieżki 3D jeszcze się liczą…").to_string()
-                    } else {
-                        self.project_error.clone().unwrap_or_else(|| tr!("brak operacji w projekcie").into())
-                    };
-                    (why, AMBER)
-                }
-            };
-            ui.add(egui::Label::new(RichText::new(&text).small().color(color)).wrap());
-            if let Some((_, p)) = &parsed {
-                match self.fits(p, m) {
-                    Ok(()) => ui.label(RichText::new(tr!("mieści się w polu roboczym")).small().color(GREEN)),
-                    Err(t) => ui.label(RichText::new(t).small().color(RED)),
-                };
-            }
+            // karta programu: nazwa, znaczek pola roboczego, opis
+            ui.add_space(4.0);
+            egui::Frame::new()
+                .fill(Color32::from_rgb(35, 38, 43))
+                .stroke(Stroke::new(1.0, Color32::from_rgb(52, 57, 64)))
+                .corner_radius(8.0)
+                .inner_margin(egui::Margin::symmetric(12, 8))
+                .show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    match &parsed {
+                        Some((s, p)) => {
+                            ui.horizontal(|ui| {
+                                let fits = self.fits(p, m);
+                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                    match &fits {
+                                        Ok(()) => chip(ui, tr!("mieści się w polu"), GREEN),
+                                        Err(_) => chip(ui, tr!("za duży na pole"), RED),
+                                    }
+                                    .on_hover_text(match &fits {
+                                        Ok(()) => tr!("mieści się w polu roboczym").to_string(),
+                                        Err(t) => t.clone(),
+                                    });
+                                    ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                                        ui.add(egui::Label::new(RichText::new(&s.name).size(16.0).color(Color32::WHITE)).truncate()).on_hover_text(&s.name);
+                                    });
+                                });
+                            });
+                            let ops = if p.ops.is_empty() { String::new() } else { format!(" · {}", tr!("{} operacji", p.ops.len())) };
+                            ui.label(RichText::new(format!("{}{ops} · {}", tr!("{} linii", s.lines.len()), tr!("ok. {}", mmss(p.est_s)))).size(12.5).color(Color32::from_rgb(154, 162, 173)));
+                        }
+                        None => {
+                            let why = if self.source == 1 {
+                                tr!("wybierz plik G-code").to_string()
+                            } else if self.project_busy {
+                                tr!("ścieżki 3D jeszcze się liczą…").to_string()
+                            } else {
+                                self.project_error.clone().unwrap_or_else(|| tr!("brak operacji w projekcie").into())
+                            };
+                            ui.add(egui::Label::new(RichText::new(why).size(13.0).color(AMBER)).wrap());
+                        }
+                    }
+                });
             // --- postęp ---
             ui.add_space(4.0);
             let frac = if total > 0 { done as f32 / total as f32 } else { 0.0 };
@@ -461,6 +480,17 @@ impl ControlTab {
                 self.send(ctx, Request::Check);
             }
         }
+    }
+
+    /// Operacje i szacowany czas każdego pliku projektu (strony płyty), liczone raz na wersję ścieżek.
+    fn side_info(&mut self, m: &Machine) -> Vec<(usize, f64)> {
+        let key = self.project_key;
+        if self.side_info.as_ref().is_none_or(|(k, v)| *k != key || v.len() != self.project_files.len()) {
+            let rapid = if m.rapid_xy > 0.0 { m.rapid_xy } else { 3000.0 };
+            let v = self.project_files.iter().map(|(_, l)| { let p = gcode::parse(l, rapid); (p.ops.len(), p.est_s) }).collect();
+            self.side_info = Some((key, v));
+        }
+        self.side_info.as_ref().map(|(_, v)| v.clone()).unwrap_or_default()
     }
 
     /// Karta „Makra”: przycisk dla każdego aktywnego makra maszyny.
@@ -1095,4 +1125,43 @@ impl ControlTab {
         }
         choice
     }
+}
+
+/// „strona_A” → „Strona A”.
+fn side_label(suffix: &str) -> String {
+    let t = suffix.replace('_', " ");
+    let mut c = t.chars();
+    match c.next() {
+        Some(f) => f.to_uppercase().collect::<String>() + c.as_str(),
+        None => t,
+    }
+}
+
+/// Kafelek strony płyty: nazwa i opis pod nią, zaznaczony w niebieskiej ramce.
+fn side_tile(ui: &mut egui::Ui, title: &str, sub: &str, selected: bool, w: f32) -> egui::Response {
+    let (r, resp) = ui.allocate_exact_size(egui::vec2(w, 52.0), egui::Sense::click());
+    let (fill, stroke) = if selected {
+        (Color32::from_rgb(31, 61, 90), Stroke::new(1.5, BLUE))
+    } else if resp.hovered() {
+        (Color32::from_rgb(44, 48, 54), Stroke::new(1.0, Color32::from_rgb(64, 70, 79)))
+    } else {
+        (Color32::from_rgb(37, 40, 45), Stroke::new(1.0, Color32::from_rgb(52, 57, 64)))
+    };
+    let p = ui.painter();
+    p.rect(r, 8.0, fill, stroke, egui::StrokeKind::Inside);
+    p.text(egui::pos2(r.left() + 12.0, r.top() + 17.0), egui::Align2::LEFT_CENTER, title, egui::FontId::proportional(15.0), Color32::from_gray(235));
+    p.text(egui::pos2(r.left() + 12.0, r.top() + 36.0), egui::Align2::LEFT_CENTER, sub, egui::FontId::proportional(11.5), Color32::from_rgb(138, 145, 156));
+    resp
+}
+
+/// Znaczek: kropka i krótki napis w zaokrąglonej ramce (rysowany — stały rozmiar w każdym układzie).
+fn chip(ui: &mut egui::Ui, text: &str, c: Color32) -> egui::Response {
+    let galley = ui.painter().layout_no_wrap(text.to_string(), egui::FontId::proportional(12.0), c);
+    let size = egui::vec2(galley.size().x + 32.0, 24.0);
+    let (r, resp) = ui.allocate_exact_size(size, egui::Sense::hover());
+    let p = ui.painter();
+    p.rect(r, 12.0, c.gamma_multiply(0.15), Stroke::new(1.0, c.gamma_multiply(0.6)), egui::StrokeKind::Inside);
+    p.circle_filled(egui::pos2(r.left() + 12.0, r.center().y), 4.0, c);
+    p.galley(egui::pos2(r.left() + 22.0, r.center().y - galley.size().y / 2.0), galley, c);
+    resp
 }

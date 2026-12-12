@@ -123,6 +123,8 @@ pub struct ControlTab {
     project_files: Vec<(String, std::sync::Arc<Vec<String>>)>,
     project_error: Option<String>,
     project_pick: usize,
+    /// Operacje i czas każdej strony projektu (klucz: wersja ścieżek).
+    side_info: Option<(Option<u64>, Vec<(usize, f64)>)>,
     /// Źródło programu: 0 = projekt, 1 = plik G-code.
     source: usize,
     file: Option<(String, std::sync::Arc<Vec<String>>)>,
@@ -359,6 +361,7 @@ impl ControlTab {
             project_files: Vec::new(),
             project_error: None,
             project_pick: 0,
+            side_info: None,
             source: 0,
             file: None,
             parsed: None,
@@ -597,7 +600,7 @@ impl ControlTab {
         });
         self.jog_keys(&ctx, m);
         self.jog_keepalive(&ctx, m);
-        egui::Panel::bottom("ctl_program").resizable(false).exact_size(380.0).show(ui, |ui| {
+        egui::Panel::bottom("ctl_program").resizable(false).exact_size(450.0).show(ui, |ui| {
             self.program_panel(ui, &ctx, m);
         });
         let prog = self.parsed(m).map(|(s, p)| (self.done_lines(&s).unwrap_or(0), p));
