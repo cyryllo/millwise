@@ -22,7 +22,7 @@ description: "Millwise to darmowy program CAM do 3-osiowych frezarek CNC. Z rysu
   <a class="button" href="{{ site.repo }}">Kod źródłowy</a>
 </div>
 
-<div class="notice"><strong>Wczesna faza rozwoju (wersja 0.9).</strong> Millwise zmienia się z dnia na dzień. Pierwsze próby G-code na prawdziwej frezarce (FluidNC) przebiegły dobrze, ale dokładność wymiarów nie była jeszcze mierzona, a obróbka 3D nie była sprawdzana na maszynie. Zawsze sprawdzaj G-code przed uruchomieniem — używasz programu na własną odpowiedzialność.</div>
+<div class="notice"><strong>W ciągłym rozwoju (wersja 0.9).</strong> Millwise stale się rozwija i często się zmienia. Większość możliwości jest sprawdzona na prawdziwej frezarce ze sterownikiem FluidNC — detale wychodzą w wymiarze, a sterowanie maszyną działa; na maszynie zostały jeszcze do sprawdzenia obróbka 3D i LinuxCNC. Jak przy każdym programie CAM — przed uruchomieniem obejrzyj ścieżki i G-code.</div>
 
 <div class="shot"><a href="{{ img }}main.png"><img src="{{ img }}main.png" alt="Główne okno Millwise: operacje po lewej, rysunek ze ścieżkami pośrodku, maszyna i półfabrykat po prawej"></a></div>
 
@@ -140,7 +140,7 @@ description: "Millwise to darmowy program CAM do 3-osiowych frezarek CNC. Z rysu
       <li>Steruje maszyną z <strong>GRBL albo FluidNC</strong> przez USB: ruch ręczny (także ciągły, póki trzymasz przycisk), zero z cofnięciem, bazowanie, <strong>sonda Z</strong>.</li>
       <li>Wykonuje program z projektu albo z pliku: lista kontrolna przed startem, wstrzymanie, stop, pauza na zmianę narzędzia, <strong>start od</strong> operacji, objazd obrysu, sprawdzenie w sterowniku.</li>
       <li>Duże przyciski pod <strong>ekran dotykowy</strong>; maszyną steruje osobny proces, więc w trakcie pracy przygotujesz następny projekt.</li>
-      <li>Nowość, jeszcze nie sprawdzona na prawdziwej maszynie — trzymaj wyłącznik awaryjny pod ręką.</li>
+      <li>Sprawdzone na prawdziwej maszynie z FluidNC; trzymaj wyłącznik awaryjny pod ręką.</li>
     </ul>
   </div>
 </div>
@@ -197,10 +197,10 @@ chmod +x Millwise-*-x86_64.AppImage
 
 ## Stan projektu
 
-**Millwise 0.9 to wczesna wersja testowa.** Robi już obróbkę 2D i 3D, ale
-zmienia się z dnia na dzień i nie była jeszcze dość testowana na prawdziwych
-maszynach; sterowanie maszyną jest nowe i nie było jeszcze sprawdzane na
-prawdziwej maszynie. W planach: nesting detali 2D na płycie i sprawdzanie
+**Millwise 0.9 jest w ciągłym rozwoju.** Robi obróbkę 2D i 3D i steruje
+maszynami z GRBL / FluidNC; większość możliwości jest sprawdzona na prawdziwej
+frezarce ze sterownikiem FluidNC, a obróbka 3D i LinuxCNC czekają jeszcze na
+próbę na maszynie. W planach: nesting detali 2D na płycie i sprawdzanie
 aktualizacji. Zobacz
 [listę zmian]({{ site.repo }}/blob/main/CHANGELOG.md) i
 [plany]({{ site.repo }}/blob/main/TODO.md).

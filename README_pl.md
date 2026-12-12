@@ -2,14 +2,13 @@
 
 **English:** [README.md](README.md) · **Zmiany:** [CHANGELOG.md](CHANGELOG.md) · **Dla programistów:** [DEVELOPMENT.md](DEVELOPMENT.md)
 
-> **Wczesny etap rozwoju — wersja testowa.** Millwise jest na wczesnym etapie
-> (wersja 0.9.4) i zmienia się codziennie. Jego G-code i sterowanie maszyną
-> były próbowane na prawdziwej frezarce (sterownik FluidNC): detale wyszły w
-> wymiarze, a łączenie, ruch ręczny, bazowanie, sonda Z i wykonanie programu
-> działały. LinuxCNC nie był sprawdzany na maszynie, a obróbka 3D nie była
-> jeszcze sprawdzana na maszynie. Zawsze sprawdzaj G-code przed
-> uruchomieniem — używasz programu na własną odpowiedzialność. Uwagi i
-> pomysły chętnie przyjmujemy w zgłoszeniach (Issues).
+> **W ciągłym rozwoju.** Millwise (wersja 0.9.4) stale się rozwija i często
+> się zmienia. Większość możliwości jest sprawdzona na prawdziwej frezarce ze
+> sterownikiem FluidNC: detale wychodzą w wymiarze, a łączenie, ruch ręczny,
+> bazowanie, sonda Z i wykonywanie programów działają. Na maszynie zostały
+> jeszcze do sprawdzenia obróbka 3D i LinuxCNC. Jak przy każdym programie
+> CAM — przed uruchomieniem obejrzyj ścieżki i G-code. Uwagi i pomysły
+> chętnie przyjmujemy w zgłoszeniach (Issues).
 
 Millwise to darmowy program CAM dla 3-osiowych frezarek CNC. Z rysunków DXF,
 modeli STL i zdjęć (jako płaskorzeźby) tworzy ścieżki narzędzia i zapisuje
