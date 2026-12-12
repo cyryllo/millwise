@@ -10,7 +10,7 @@ use cam_cnc::grbl::MachineState;
 use cam_cnc::ports::{self, PortInfo};
 use cam_cnc::proto::*;
 use cam_i18n::tr;
-use cam_post::{Controller, Machine, ToolChange};
+use cam_post::{Controller, HomeCorner, Machine, ToolChange};
 use eframe::egui::{self, Color32, RichText, Stroke};
 use std::time::{Duration, Instant};
 
@@ -854,17 +854,22 @@ impl ControlTab {
 
     /// Widok z góry w układzie przedmiotu: półfabrykat, zero, położenie narzędzia.
     /// Pole robocze maszyny w układzie przedmiotu [x0, y0, x1, y1]: tylko przy połączeniu,
-    /// z pozycji maszynowej i przesunięcia układu (WCO). Strona osi z położenia: pozycja
-    /// maszynowa ujemna (GRBL: zero w punkcie bazowania, ruch w minus) → pole od −skoku do 0,
-    /// dodatnia → od 0 do skoku. Pewne po bazowaniu.
+    /// z przesunięcia układu (WCO). Pozycja maszynowa 0 to punkt bazowania (tak ustawiają
+    /// GRBL i FluidNC), a pole biegnie od niego w stronę przeciwnego narożnika: baza z lewej
+    /// → X od 0 do skoku, z prawej → od −skoku do 0; z przodu → Y od 0, z tyłu → do 0.
     fn machine_area(&self, m: &Machine) -> Option<[f64; 4]> {
         if !self.snap.conn.is_connected() || m.travel_x <= 0.0 || m.travel_y <= 0.0 {
             return None;
         }
-        let st = &self.snap.status;
-        let (mp, wco) = (st.mpos?, st.wco?);
-        let range = |i: usize, t: f64| if mp[i] > 0.5 { (0.0, t) } else { (-t, 0.0) };
-        let ((ax0, ax1), (ay0, ay1)) = (range(0, m.travel_x), range(1, m.travel_y));
+        let wco = self.snap.status.wco?;
+        let (left, front) = match m.home {
+            HomeCorner::FrontLeft => (true, true),
+            HomeCorner::FrontRight => (false, true),
+            HomeCorner::BackLeft => (true, false),
+            HomeCorner::BackRight => (false, false),
+        };
+        let span = |from_min: bool, t: f64| if from_min { (0.0, t) } else { (-t, 0.0) };
+        let ((ax0, ax1), (ay0, ay1)) = (span(left, m.travel_x), span(front, m.travel_y));
         Some([ax0 - wco[0], ay0 - wco[1], ax1 - wco[0], ay1 - wco[1]])
     }
 
