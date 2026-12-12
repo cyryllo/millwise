@@ -342,11 +342,13 @@ impl ControlTab {
                 });
             }
             // --- przyciski: przyklejone do dołu kolumny ---
+            // Start i Wstrzymaj obok siebie, Stop na całą szerokość, pod kreską trzy pomocnicze
             let gap = 6.0;
-            ui.add_space((ui.available_height() - (TOUCH_BIG + TOUCH + 2.0 * gap + 4.0)).max(4.0));
+            let (stop_h, small_h) = (48.0, 52.0);
+            ui.add_space((ui.available_height() - (TOUCH_BIG + stop_h + small_h + 3.0 * gap + 14.0)).max(4.0));
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = gap;
-                let w = ((ui.available_width() - 2.0 * gap) / 3.0).floor();
+                let w = ((ui.available_width() - gap) / 2.0).floor();
                 let (label, enabled) = if holding { (tr!("Wznów"), true) } else { (tr!("Start"), idle_ok) };
                 let r = touch_icon_button(ui, Some(Icon::Play), label, Some(GREEN), enabled, w, TOUCH_BIG);
                 let r = if st == MachineState::Alarm && !holding { r.on_disabled_hover_text(tr!("Maszyna jest w alarmie — odblokuj ją albo zbazuj")) } else { r };
@@ -359,26 +361,29 @@ impl ControlTab {
                 {
                     self.send(ctx, Request::Hold);
                 }
-                let moving = matches!(st, MachineState::Run | MachineState::Jog | MachineState::Hold(_) | MachineState::Home);
-                if touch_icon_button(ui, Some(Icon::Stop), tr!("Stop"), Some(RED), connected && (active || moving), w, TOUCH_BIG).clicked() {
-                    self.stop_requested = true;
-                    self.send(ctx, Request::Stop);
-                }
             });
             ui.add_space(gap);
+            let moving = matches!(st, MachineState::Run | MachineState::Jog | MachineState::Hold(_) | MachineState::Home);
+            if touch_icon_button(ui, Some(Icon::Stop), tr!("Stop"), Some(RED), connected && (active || moving), ui.available_width(), stop_h).clicked() {
+                self.stop_requested = true;
+                self.send(ctx, Request::Stop);
+            }
+            ui.add_space(gap);
+            ui.separator();
+            ui.add_space(2.0);
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = gap;
                 let w = ((ui.available_width() - 2.0 * gap) / 3.0).floor();
-                if touch_icon_button(ui, Some(Icon::StartFrom), tr!("Zacznij od…"), None, idle_ok, w, TOUCH).clicked() {
+                if touch_icon_button(ui, Some(Icon::StartFrom), tr!("Zacznij od…"), None, idle_ok, w, small_h).clicked() {
                     from_dialog = true;
                 }
-                if touch_icon_button(ui, Some(Icon::Outline), tr!("Objedź obrys"), None, idle_ok, w, TOUCH)
+                if touch_icon_button(ui, Some(Icon::Outline), tr!("Objedź obrys"), None, idle_ok, w, small_h)
                     .on_hover_text(tr!("Przejazd po prostokącie obejmującym program — czy trafi w materiał i ominie zaciski"))
                     .clicked()
                 {
                     outline = true;
                 }
-                if touch_icon_button(ui, Some(Icon::Check), tr!("Sprawdź program"), None, idle_ok, w, TOUCH)
+                if touch_icon_button(ui, Some(Icon::Check), tr!("Sprawdź program"), None, idle_ok, w, small_h)
                     .on_hover_text(tr!("$C — sterownik czyta cały program bez ruchu i zgłasza błędne linie"))
                     .clicked()
                 {
