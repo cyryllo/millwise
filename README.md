@@ -2,7 +2,7 @@
 
 **Po polsku:** [README_pl.md](README_pl.md) · **Changes:** [CHANGELOG.md](CHANGELOG.md) · **For developers:** [DEVELOPMENT.md](DEVELOPMENT.md)
 
-> **In active development.** Millwise (version 0.9.5) keeps growing and
+> **In active development.** Millwise (version 0.9.6) keeps growing and
 > changes often. Most of it has been checked on a real router with a FluidNC
 > controller: the parts come out to size, and connecting, jogging, homing,
 > probe Z and running programs work. Still to be tried on a machine: 3D
@@ -20,7 +20,7 @@ Polish and English.
 
 ![Millwise main window](docs/screenshot.png)
 
-## What it does (0.9.5)
+## What it does (0.9.6)
 
 - **DXF import:** lines, arcs, circles, polylines with arcs, splines,
   ellipses and blocks; loose pieces are joined into contours, inches are
@@ -81,14 +81,20 @@ Polish and English.
   type (flat, ball, tapered ball, bull nose, V, engraving, drill), cutting
   data per material (wood, MDF, aluminium, acrylic) and a basic set of flat,
   ball and V cutters and drills in 3, 4 and 6 mm; the tools are grouped by
-  type.
+  type. Each tool can have its overall length and stick-out from the holder:
+  an operation deeper than the stick-out gets a warning that the collet nut
+  (ER11–ER25, Kress / AMB or your own, set per machine) may hit the
+  material.
 - **Machines** with a picture of the machine type: work area, homing corner, controller, feed and rapid limits,
   spindle, tool change (M0 pause, M6 or one file per tool), coolant, custom
-  program start and end. Operations are checked against the machine.
+  program start and end. Operations are checked against the machine; the 2D
+  view shows the work area from the program zero and turns it red when a
+  toolpath goes outside.
 - **Machine control (GRBL / FluidNC over USB, off by default):** turned on
   in File → Settings… → Modules. The Control tab connects the machine over a
   USB cable and has jogging (steps or continuous while you hold the button),
-  zero with undo, homing, unlocking after an alarm, probe Z with a plate,
+  zero with undo, homing, unlocking after an alarm, probe Z with a plate
+  (settings per machine, fast approach above the plate at a tool change),
   spindle, coolant and overrides. It runs the program from the project or a
   file: a start checklist, hold, stop, a pause for a manual tool change,
   start from an operation or a line, trace the outline, check in the
@@ -136,8 +142,8 @@ The [Releases](https://github.com/cyryllo/millwise/releases) page has an
 (`sudo apt install ./millwise_…_amd64.deb`).
 
 ```sh
-chmod +x Millwise-0.9.5-x86_64.AppImage
-./Millwise-0.9.5-x86_64.AppImage
+chmod +x Millwise-0.9.6-x86_64.AppImage
+./Millwise-0.9.6-x86_64.AppImage
 ```
 
 Millwise chooses OpenGL by itself on NVIDIA cards and when the default

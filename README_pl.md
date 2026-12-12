@@ -2,7 +2,7 @@
 
 **English:** [README.md](README.md) · **Zmiany:** [CHANGELOG.md](CHANGELOG.md) · **Dla programistów:** [DEVELOPMENT.md](DEVELOPMENT.md)
 
-> **W ciągłym rozwoju.** Millwise (wersja 0.9.5) stale się rozwija i często
+> **W ciągłym rozwoju.** Millwise (wersja 0.9.6) stale się rozwija i często
 > się zmienia. Większość możliwości jest sprawdzona na prawdziwej frezarce ze
 > sterownikiem FluidNC: detale wychodzą w wymiarze, a łączenie, ruch ręczny,
 > bazowanie, sonda Z i wykonywanie programów działają. Na maszynie zostały
@@ -20,7 +20,7 @@ polsku i po angielsku.
 
 ![Główne okno Millwise](docs/screenshot.png)
 
-## Co potrafi (0.9.5)
+## Co potrafi (0.9.6)
 
 - **Import DXF:** linie, łuki, okręgi, polilinie z łukami, splajny, elipsy i
   bloki; luźne elementy są łączone w kontury, cale przeliczane na milimetry.
@@ -79,15 +79,20 @@ polsku i po angielsku.
   naroża, V, grawerski, wiertło), parametrami skrawania dla materiałów
   (drewno, MDF, aluminium, plexi) i zestawem podstawowym: frezy płaskie,
   kulowe i V oraz wiertła 3, 4 i 6 mm; narzędzia pogrupowane według rodzaju.
+  Narzędzie może mieć długość całkowitą i wysięg z oprawki: operacja głębsza
+  niż wysięg dostaje ostrzeżenie, że nakrętka (ER11–ER25, Kress / AMB albo
+  własna, ustawiana przy maszynie) może uderzyć w materiał.
 - **Maszyny** z rysunkiem rodzaju maszyny: pole robocze, narożnik bazowania, sterownik, posuwy maksymalne
   i szybkie, wrzeciono, zmiana narzędzia (pauza M0, M6 albo osobne pliki),
   chłodzenie, własny początek i koniec programu. Operacje są sprawdzane
-  względem maszyny.
+  względem maszyny; widok 2D pokazuje pole robocze od zera programu i
+  czerwieni je, gdy ścieżka wychodzi poza nie.
 - **Sterowanie maszyną (GRBL / FluidNC przez USB, domyślnie wyłączone):**
   włączane w Plik → Ustawienia programu… → Moduły. Zakładka Sterowanie łączy
   maszynę kablem USB i ma ruch ręczny (krokami albo ciągły, póki trzymasz
   przycisk), zero z cofnięciem, bazowanie, odblokowanie po alarmie, sondę Z z
-  płytką, wrzeciono, chłodzenie i korekty. Wykonuje program z projektu albo z
+  płytką (ustawienia przy maszynie, szybki dojazd nad płytkę przy zmianie
+  narzędzia), wrzeciono, chłodzenie i korekty. Wykonuje program z projektu albo z
   pliku: lista kontrolna przed startem, wstrzymanie, stop, pauza na ręczną
   zmianę narzędzia, start od operacji albo linii, objazd obrysu, sprawdzenie
   w sterowniku, makra (własny G-code na dużych przyciskach z ikoną). Widok pola
@@ -134,8 +139,8 @@ Na stronie [Releases](https://github.com/cyryllo/millwise/releases) jest
 (`sudo apt install ./millwise_…_amd64.deb`).
 
 ```sh
-chmod +x Millwise-0.9.5-x86_64.AppImage
-./Millwise-0.9.5-x86_64.AppImage
+chmod +x Millwise-0.9.6-x86_64.AppImage
+./Millwise-0.9.6-x86_64.AppImage
 ```
 
 Na kartach NVIDIA i wtedy, gdy domyślna grafika nie otwiera okna, Millwise sam
