@@ -73,7 +73,7 @@ Description: CAM for 3-axis CNC routers: DXF, STL and photos to G-code
  finishing, two-sided machining, with a material removal simulation.
  The user interface is in English and Polish.
  .
- Early test version: always check the G-code before running it.
+ Always check the G-code before running it.
 EOF
 
 mkdir -p "$ROOT/dist"

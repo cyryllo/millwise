@@ -22,7 +22,7 @@ description: "Millwise is free CAM software for 3-axis CNC routers and mills. Fr
   <a class="button" href="{{ site.repo }}">Source code</a>
 </div>
 
-<div class="notice"><strong>In active development (version 0.9).</strong> Millwise keeps growing and changes often. Most of it has been checked on a real router with a FluidNC controller — the parts come out to size, and the machine control works; 3D machining and LinuxCNC are still to be tried on a machine. As with any CAM program, look at the toolpaths and the G-code before you run them.</div>
+<div class="notice"><strong>Checked on a real machine.</strong> Parts made on a router with a FluidNC controller come out to size, and the machine control works; 3D machining and LinuxCNC have not been tried on a machine yet. As with any CAM program, look at the toolpaths and the G-code before you run them.</div>
 
 <div class="shot"><a href="{{ img }}main.png"><img src="{{ img }}main.png" alt="Millwise main window: operations on the left, the drawing with toolpaths in the middle, the machine and stock on the right"></a></div>
 
@@ -197,10 +197,9 @@ chmod +x Millwise-*-x86_64.AppImage
 
 ## Status
 
-**Millwise 0.9 is in active development.** It does 2D and 3D machining and
-drives GRBL / FluidNC machines; most of it has been checked on a real router
-with a FluidNC controller, and 3D machining and LinuxCNC are still to be tried
-on a machine.
+Millwise 0.9 does 2D and 3D machining and drives GRBL / FluidNC machines. It
+has been checked on a real router with a FluidNC controller; 3D machining and
+LinuxCNC have not been tried on a machine yet.
 Planned next: nesting of 2D parts on the sheet and checking for updates. See
 the
 [changes]({{ site.repo }}/blob/main/CHANGELOG.md) and the
@@ -210,4 +209,4 @@ the
 
 Found a problem or have an idea? Open an [issue]({{ site.repo }}/issues),
 in English or Polish. Testing with your machine and telling how it went is
-the best help at this stage.
+the best help.

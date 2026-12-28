@@ -53,7 +53,7 @@ not build exactly.
 
 Millwise targets Linux only for now; Windows is not built or tested.
 
-## Machine control (work in progress)
+## Machine control
 
 The machine is driven by a separate process, the same binary started as
 `millwise --sender [socket]`. The window starts it when needed and talks to it
@@ -194,7 +194,7 @@ the version must always go up.
 
 Version numbers (as in Kerfly):
 
-- **1.0.0** will be the first stable release; until then versions are `0.x.y`;
+- versions are `0.x.y` until **1.0.0**;
 - the **second number** goes up with every release that adds features;
 - the **third number** goes up for releases that only fix bugs.
 

@@ -10,7 +10,7 @@
     writes G-code for GRBL, FluidNC and LinuxCNC: profiles, pockets (also HSM), drilling,
     engraving, V-carving, 3D roughing and finishing and two-sided machining, with a
     material removal simulation. The user interface is in English and Polish.</p>
-    <p>Early test version: always check the G-code before running it.</p>
+    <p>Always check the G-code before running it.</p>
   </description>
   <launchable type="desktop-id">millwise.desktop</launchable>
   <url type="homepage">https://cyryllo.github.io/millwise/</url>

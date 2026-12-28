@@ -22,7 +22,7 @@ description: "Millwise to darmowy program CAM do 3-osiowych frezarek CNC. Z rysu
   <a class="button" href="{{ site.repo }}">Kod źródłowy</a>
 </div>
 
-<div class="notice"><strong>W ciągłym rozwoju (wersja 0.9).</strong> Millwise stale się rozwija i często się zmienia. Większość możliwości jest sprawdzona na prawdziwej frezarce ze sterownikiem FluidNC — detale wychodzą w wymiarze, a sterowanie maszyną działa; na maszynie zostały jeszcze do sprawdzenia obróbka 3D i LinuxCNC. Jak przy każdym programie CAM — przed uruchomieniem obejrzyj ścieżki i G-code.</div>
+<div class="notice"><strong>Sprawdzony na prawdziwej maszynie.</strong> Detale z frezarki ze sterownikiem FluidNC wychodzą w wymiarze, a sterowanie maszyną działa; obróbka 3D i LinuxCNC nie były jeszcze próbowane na maszynie. Jak przy każdym programie CAM — przed uruchomieniem obejrzyj ścieżki i G-code.</div>
 
 <div class="shot"><a href="{{ img }}main.png"><img src="{{ img }}main.png" alt="Główne okno Millwise: operacje po lewej, rysunek ze ścieżkami pośrodku, maszyna i półfabrykat po prawej"></a></div>
 
@@ -197,10 +197,9 @@ chmod +x Millwise-*-x86_64.AppImage
 
 ## Stan projektu
 
-**Millwise 0.9 jest w ciągłym rozwoju.** Robi obróbkę 2D i 3D i steruje
-maszynami z GRBL / FluidNC; większość możliwości jest sprawdzona na prawdziwej
-frezarce ze sterownikiem FluidNC, a obróbka 3D i LinuxCNC czekają jeszcze na
-próbę na maszynie. W planach: nesting detali 2D na płycie i sprawdzanie
+Millwise 0.9 robi obróbkę 2D i 3D i steruje maszynami z GRBL / FluidNC. Jest
+sprawdzony na prawdziwej frezarce ze sterownikiem FluidNC; obróbka 3D i
+LinuxCNC nie były jeszcze próbowane na maszynie. W planach: nesting detali 2D na płycie i sprawdzanie
 aktualizacji. Zobacz
 [listę zmian]({{ site.repo }}/blob/main/CHANGELOG.md) i
 [plany]({{ site.repo }}/blob/main/TODO.md).
@@ -208,5 +207,5 @@ aktualizacji. Zobacz
 ## Pomoc i uwagi
 
 Znalazłeś problem albo masz pomysł? Załóż [zgłoszenie]({{ site.repo }}/issues)
-— po polsku albo po angielsku. Na tym etapie najbardziej pomaga testowanie
+— po polsku albo po angielsku. Najbardziej pomaga testowanie
 na własnej maszynie i opisanie, jak poszło.

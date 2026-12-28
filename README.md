@@ -2,13 +2,11 @@
 
 **Po polsku:** [README_pl.md](README_pl.md) · **Changes:** [CHANGELOG.md](CHANGELOG.md) · **For developers:** [DEVELOPMENT.md](DEVELOPMENT.md)
 
-> **In active development.** Millwise (version 0.9.6) keeps growing and
-> changes often. Most of it has been checked on a real router with a FluidNC
-> controller: the parts come out to size, and connecting, jogging, homing,
-> probe Z and running programs work. Still to be tried on a machine: 3D
-> machining and LinuxCNC. As with any CAM program, look at the toolpaths and
-> the G-code before you run them. Feedback and ideas are welcome in the
-> issues.
+> **Checked on a real machine.** Parts made on a router with a FluidNC
+> controller come out to size, and connecting, jogging, homing, probe Z and
+> running programs work. 3D machining and LinuxCNC have not been tried on a
+> machine yet. As with any CAM program, look at the toolpaths and the G-code
+> before you run them. Feedback and ideas are welcome in the issues.
 
 Millwise is a free CAM program for 3-axis CNC routers and mills. It turns DXF
 drawings, STL models and photos (as reliefs) into toolpaths and writes G-code

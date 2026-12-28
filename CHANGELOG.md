@@ -2,7 +2,7 @@
 
 Version numbers:
 
-- **1.0.0** will be the first stable release; until then versions are `0.x.y`;
+- versions are `0.x.y` until **1.0.0**;
 - the **second number** goes up with every release that adds features;
 - the **third number** goes up for releases that only fix bugs.
 
