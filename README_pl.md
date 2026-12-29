@@ -19,7 +19,7 @@ polsku i po angielsku.
 
 ![Główne okno Millwise](docs/screenshot.png)
 
-## Co potrafi (0.9.6)
+## Co potrafi (0.9.7)
 
 - **Import DXF:** linie, łuki, okręgi, polilinie z łukami, splajny, elipsy i
   bloki; luźne elementy są łączone w kontury, cale przeliczane na milimetry.
@@ -138,8 +138,8 @@ Na stronie [Releases](https://github.com/cyryllo/millwise/releases) jest
 (`sudo apt install ./millwise_…_amd64.deb`).
 
 ```sh
-chmod +x Millwise-0.9.6-x86_64.AppImage
-./Millwise-0.9.6-x86_64.AppImage
+chmod +x Millwise-0.9.7-x86_64.AppImage
+./Millwise-0.9.7-x86_64.AppImage
 ```
 
 Na kartach NVIDIA i wtedy, gdy domyślna grafika nie otwiera okna, Millwise sam

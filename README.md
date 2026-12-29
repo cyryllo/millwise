@@ -18,7 +18,7 @@ Polish and English.
 
 ![Millwise main window](docs/screenshot.png)
 
-## What it does (0.9.6)
+## What it does (0.9.7)
 
 - **DXF import:** lines, arcs, circles, polylines with arcs, splines,
   ellipses and blocks; loose pieces are joined into contours, inches are
@@ -140,8 +140,8 @@ The [Releases](https://github.com/cyryllo/millwise/releases) page has an
 (`sudo apt install ./millwise_…_amd64.deb`).
 
 ```sh
-chmod +x Millwise-0.9.6-x86_64.AppImage
-./Millwise-0.9.6-x86_64.AppImage
+chmod +x Millwise-0.9.7-x86_64.AppImage
+./Millwise-0.9.7-x86_64.AppImage
 ```
 
 Millwise chooses OpenGL by itself on NVIDIA cards and when the default

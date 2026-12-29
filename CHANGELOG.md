@@ -6,7 +6,7 @@ Version numbers:
 - the **second number** goes up with every release that adds features;
 - the **third number** goes up for releases that only fix bugs.
 
-## Unreleased
+## 0.9.7 (2026-12-29)
 
 ### Fixed
 

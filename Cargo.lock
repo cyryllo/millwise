@@ -632,7 +632,7 @@ dependencies = [
 
 [[package]]
 name = "cam-cnc"
-version = "0.9.6"
+version = "0.9.7"
 dependencies = [
  "libc",
  "log",
@@ -643,7 +643,7 @@ dependencies = [
 
 [[package]]
 name = "cam-geom"
-version = "0.9.6"
+version = "0.9.7"
 dependencies = [
  "cavalier_contours",
  "serde",
@@ -651,14 +651,14 @@ dependencies = [
 
 [[package]]
 name = "cam-i18n"
-version = "0.9.6"
+version = "0.9.7"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
 name = "cam-io"
-version = "0.9.6"
+version = "0.9.7"
 dependencies = [
  "anyhow",
  "cam-geom",
@@ -669,7 +669,7 @@ dependencies = [
 
 [[package]]
 name = "cam-ops"
-version = "0.9.6"
+version = "0.9.7"
 dependencies = [
  "cam-geom",
  "cam-i18n",
@@ -681,7 +681,7 @@ dependencies = [
 
 [[package]]
 name = "cam-post"
-version = "0.9.6"
+version = "0.9.7"
 dependencies = [
  "cam-geom",
  "cam-i18n",
@@ -693,7 +693,7 @@ dependencies = [
 
 [[package]]
 name = "cam-sim"
-version = "0.9.6"
+version = "0.9.7"
 dependencies = [
  "cam-geom",
  "cam-i18n",
@@ -2273,7 +2273,7 @@ dependencies = [
 
 [[package]]
 name = "millwise"
-version = "0.9.6"
+version = "0.9.7"
 dependencies = [
  "anyhow",
  "bytemuck",
