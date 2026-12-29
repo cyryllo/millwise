@@ -6,6 +6,14 @@ Version numbers:
 - the **second number** goes up with every release that adds features;
 - the **third number** goes up for releases that only fix bugs.
 
+## Unreleased
+
+### Fixed
+
+- **Window title bar on GNOME (Ubuntu):** the title bar now has the window
+  title and normal minimize, maximize and close buttons instead of crude
+  placeholder icons.
+
 ## 0.9.6 (2026-12-12)
 
 ### Added

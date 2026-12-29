@@ -23,6 +23,8 @@ glam = { version = "0.34", features = ["bytemuck"] }
 bytemuck = { version = "1", features = ["derive"] }
 eframe = { version = "0.37", default-features = false, features = ["wgpu", "default_fonts", "x11", "wayland", "accesskit", "clipboard", "links"] }
 egui-wgpu = "0.37"
+# ta sama wersja co w eframe; tylko dla ramki okna pod GNOME (patrz app/Cargo.toml)
+winit = { version = "0.30", default-features = false }
 rfd = "0.18"
 anyhow = "1"
 serde = { version = "1", features = ["derive"] }
